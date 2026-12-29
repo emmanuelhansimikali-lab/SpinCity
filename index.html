@@ -142,6 +142,10 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #starBox.on{display:flex}#starBox svg{width:84px;flex:none}#starBox small{color:#ffd23f;font-weight:900}#starBox b{display:block;font-size:20px}#starBox p{margin:4px 0 8px;font-size:13px}#starBox button{font-size:13px;padding:8px 14px}
 #starChip{position:fixed;left:50%;transform:translateX(-50%);top:max(6px,env(safe-area-inset-top));display:none;white-space:nowrap;background:#ffd23f;color:#05061c;font-weight:900;font-size:12px;border-radius:99px;padding:5px 12px;z-index:16;pointer-events:none;box-shadow:0 0 16px #ffd23f}
 #starChip.on{display:block}
+#starBox .x2{display:inline-block;background:#ffd23f;color:#05061c;font-weight:900;font-size:17px;border-radius:99px;padding:2px 12px;margin-top:4px;box-shadow:0 0 14px #ffd23f}
+body.star2 #coinPill{position:relative;border-color:#ffd23f;box-shadow:0 0 16px #ffd23f}
+body.star2 #coinPill::after{content:'×2';position:absolute;top:-9px;right:-8px;background:#ffd23f;color:#05061c;font:900 12px system-ui;border-radius:99px;padding:2px 6px}
+body.star2 #stop::after{content:' ×2';color:#ffd23f}
 </style>
 <script>
 // The game has moved. Visitors to the old address are sent to the new one.
@@ -646,7 +650,7 @@ function hud(){
   const bonus=e.city.reduce((t,c)=>t+c[1],0);
   $('econ2').textContent='Per hour '+fmt(e.rate*60)+' · total collected '+fmt(S.earned)+' · city bonus '+pct(bonus);
   const ready=Math.floor(S.bank);
-  $('collect').textContent=ready?'Collect 🪙 '+fmt(ready):e.rate?'Customers are on the way…':'Build homes and businesses to earn';
+  $('collect').textContent=ready?'Collect 🪙 '+fmt(ready*starMult())+(starOn()?' (×2)':''):e.rate?'Customers are on the way…':'Build homes and businesses to earn';
   $('collect').disabled=!ready;
   $('tags').innerHTML=e.list.filter(b=>b.n===n).map(b=>{const [x,y]=b.at||iso(AT[b.i%13],AT[b.i/13|0]),c=Math.floor(e.rate?S.bank*b.rate/e.rate:0);
     return c?'<g stroke="#000" stroke-width="3" paint-order="stroke">'+text(x,y-44,'+'+fmt(c),11,'#ffd23f')+'</g>':''}).join('');
@@ -1619,13 +1623,13 @@ function starWalk(c){
   const snapper=(lag,i)=>'<g>'+walk(lag)+'<g>'+bob+'<path d="M-3 0v-6M3 0v-6" stroke="#334155" stroke-width="2.5"/><rect x="-5" y="-17" width="10" height="12" rx="3" fill="'+['#475569','#0e7490','#6d28d9'][i]+'"/><circle cy="-21" r="4" fill="#ffd7b0"/><rect x="2" y="-21" width="9" height="6" rx="1" fill="#0f172a" stroke="#cbd5e1"/>'+
     '<path d="M12-28l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.6;.66;.74;1" dur="'+(1.3+i*.35)+'s" repeatCount="indefinite"/></path></g></g>';
   starMap.innerHTML=[1.4,2.8,4.2].map((l,i)=>snapper(dur-l,i)).join('')+
-    '<g>'+walk(0)+'<g>'+bob+'<ellipse cy="1" rx="11" ry="5" fill="none" stroke="#ffd23f" stroke-width="1.5"/><g transform="translate(0 -23) scale(.38)">'+starArt(c)+'</g><text y="-44" font-size="10" fill="#ffd23f" stroke="#05061c" stroke-width="3" paint-order="stroke" text-anchor="middle">'+c.name+'</text></g></g>';
+    '<g>'+walk(0)+'<g>'+bob+'<ellipse cy="1" rx="11" ry="5" fill="none" stroke="#ffd23f" stroke-width="1.5"/><g transform="translate(0 -23) scale(.38)">'+starArt(c)+'</g><text y="-44" font-size="10" fill="#ffd23f" stroke="#05061c" stroke-width="3" paint-order="stroke" text-anchor="middle">'+c.name+'</text><g transform="translate(0 -62)"><rect x="-31" y="-10" width="62" height="15" rx="7" fill="#ffd23f" stroke="#05061c"/><text y="1" font-size="10" font-weight="900" fill="#05061c" text-anchor="middle">×2 COINS</text></g></g></g>';
 }
 function starShow(c,bonus){
   const seen=starSeen();seen.met=[...new Set([...(seen.met||[]),c.id])];
   try{localStorage.setItem('spinCity.stars',JSON.stringify(seen))}catch(e){}
   starWalk(c);
-  starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b><p>'+c.job+'. '+(bonus?'Spins and city income pay double for 3 minutes!':'Preview only: no double coins.')+'</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
+  starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b><div class="x2">×2 COINS</div><p>'+c.job+'. '+(bonus?'Spins and city income pay double for 3 minutes!':'Preview only: no double coins.')+'</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
   starBox.classList.add('on');
   $('starOk').onclick=()=>starBox.classList.remove('on');
   $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap'),[x,y]=iso(2.6,2.6);w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})};
@@ -1634,10 +1638,10 @@ function starShow(c,bonus){
 // Runs every second: starts, counts down and ends a visit, including after reopening the game.
 setInterval(()=>{
   const left=Math.max(S.starUntil,starPreview)-Date.now(),bonus=starOn();
-  if(left<=0){if(starShown){starShown=0;starMap.innerHTML='';starBox.classList.remove('on');starChip.classList.remove('on')}return}
+  if(left<=0){if(starShown){starShown=0;document.body.classList.remove('star2');if(S.coins>=0)render();starMap.innerHTML='';starBox.classList.remove('on');starChip.classList.remove('on')}return}
   const id=bonus?S.starId:'nova',c=STARS.find(x=>x.id===id)||STARS[0],key=bonus?S.starUntil:starPreview;
-  if(starShown!==key){starShown=key;starShow(c,bonus)}
-  starChip.textContent=(bonus?'2× coins · ':'Preview · ')+c.name+' · '+Math.floor(left/60000)+':'+String(Math.floor(left/1000)%60).padStart(2,'0');
+  if(starShown!==key){starShown=key;document.body.classList.add('star2');starShow(c,bonus);if(bonus)render()}
+  starChip.textContent=(bonus?'×2 COINS · ':'×2 COINS preview · ')+c.name+' · '+Math.floor(left/60000)+':'+String(Math.floor(left/1000)%60).padStart(2,'0');
   starChip.classList.add('on');
 },1000);
 // The server decides visits for signed-in players, so double coins cannot be faked.
