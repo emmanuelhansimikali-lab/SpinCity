@@ -125,6 +125,19 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #welcome button{display:block;width:100%;margin-top:10px}
 #tutRestart{margin-right:8px}
 @media(prefers-reduced-motion:reduce){#tutArrow{animation:none}}
+#lbOpen{display:block;margin:10px auto 0;font-size:14px;border-color:#ffd23f;box-shadow:0 0 12px #ffd23f55}
+#lb{position:fixed;inset:0;display:none;overflow:auto;background:#05061cf2;z-index:18;padding:max(16px,env(safe-area-inset-top)) 14px 40px}
+#lb.on{display:block}#lb>div{max-width:440px;margin:auto}#lb header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#lb h2{margin:0;text-shadow:0 0 14px var(--c)}#lb p{margin:8px 0}
+#lbLive i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:7px}
+#lbLive.live i{background:#4ade80;box-shadow:0 0 10px #4ade80;animation:lbp 1.6s infinite}@keyframes lbp{50%{opacity:.3}}
+#lb .seg{display:flex;gap:8px;margin:8px 0}#lb .seg button{flex:1;font-size:13px;padding:10px 4px}#lb .seg button.on{background:#2b2f86;border-color:var(--c);box-shadow:0 0 12px #22e3ff66}
+#lb ol,#lbMe{list-style:none;padding:0;margin:8px 0}
+#lb li{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:7px}
+#lb li span:first-child{width:42px;font-weight:900}#lb li span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#lb li span:last-child{font-weight:800;color:#ffd23f}
+#lb li.me{border-color:var(--c);box-shadow:0 0 14px #22e3ff77}
+#lb li.top{border-color:#ffd23f;background:linear-gradient(90deg,#ffd23f33,var(--panel));box-shadow:0 0 14px #ffd23f55}#lb li.t1{border-width:2px;box-shadow:0 0 22px #ffd23f99}#lb li.top span:first-child{color:#ffd23f}
+#lb input{display:block;width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#05061c;color:#fff;user-select:text;-webkit-user-select:text;box-sizing:border-box}#unSave{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -227,7 +240,7 @@ function load(){
   return s;
 }
 let S=load();
-let cloudHook=()=>{};
+let cloudHook=()=>{},act=()=>{};
 const save=()=>{let ok=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){ok=false}cloudHook(ok)};
 const need=()=>100+(S.level-1)*50;
 const has=t=>S.owned.includes(t.id);
@@ -258,10 +271,10 @@ function card(title,sub,label,off,fn,extra){
   const b=document.createElement('button');b.textContent=label;b.disabled=off;b.className=off?'':'go';b.onclick=fn;
   el.appendChild(b);return el;
 }
-function equip(t){S.theme=t.id;save();render();toast(t.name+' equipped');tone([520,780])}
+function equip(t){S.theme=t.id;act({t:'equip',id:t.id});save();render();toast(t.name+' equipped');tone([520,780])}
 function buy(t){
   if(has(t)||S.coins<t.price)return;
-  S.coins-=t.price;S.owned.push(t.id);equip(t);
+  act({t:'buy',id:t.id});S.coins-=t.price;S.owned.push(t.id);equip(t);
 }
 const swatch=t=>'<span class="sw" style="background:'+t.bg+';border-color:'+t.c[2]+'"></span>';
 
@@ -282,7 +295,7 @@ function render(){
     return card(m.name,n+' / '+m.goal+' · 🪙 '+m.pay+'<span class="bar" style="display:block"><i style="width:'+n/m.goal*100+'%"></i></span>',
       done?'Claimed':'Claim',done||n<m.goal,()=>{
         newDay();if(S.claimed[m.id]||(S.m[m.id]||0)<m.goal)return render();
-        S.claimed[m.id]=true;reward(m.pay,$('missions'));
+        S.claimed[m.id]=true;act({t:'mission',id:m.id});reward(m.pay,$('missions'));
       });
   }));
   $('shopList').replaceChildren(...THEMES.filter(x=>x.price).map(x=>{
@@ -446,12 +459,12 @@ const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===
   ['💎','Mogul: 20,000 coins a minute',rate>=20000,100000,'mogul']]};
 function claimAward(id){
   const a=awards().find(x=>x[4]===id);if(!a||!a[2]||S.done.includes('a:'+id))return;
-  S.done.push('a:'+id);reward(a[3],$('vList'));
+  S.done.push('a:'+id);act({t:'award',id});reward(a[3],$('vList'));
 }
 function claim(g){
   const [id,,n,goal,coins,xp]=g,daily=id[0]==='d',list=daily?S.cd.got:S.done;
   if(n<goal||list.includes(id))return;
-  list.push(id);S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
+  list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
 }
 function renderCity(){
   if(S.cd.day!==today())S.cd={day:today(),built:0,up:0,got:[]};
@@ -463,7 +476,7 @@ function renderCity(){
   $('vMap').style.display=view==='Map'?'':'none';$('vList').style.display=view==='Map'?'none':'';
   $('districts').replaceChildren(...DISTRICTS.map((x,i)=>{
     const lock=lv.l<x.lv;
-    return mk(lock?'🔒 '+x.name+' · city Lv '+x.lv:x.name+' '+percent(i)+'%',i===n?'on':'',false,()=>{if(lock)return toast('Reach city level '+x.lv+' to unlock');S.district=i;pick=0;save();render();tone([440,660])});
+    return mk(lock?'🔒 '+x.name+' · city Lv '+x.lv:x.name+' '+percent(i)+'%',i===n?'on':'',false,()=>{if(lock)return toast('Reach city level '+x.lv+' to unlock');S.district=i;pick=0;act({t:'district',district:i});save();render();tone([440,660])});
   }));
   $('complete').textContent=d.name+' is '+percent(n)+'% complete';
   const N=size(),E=ext(N),F=ext(13),seen=S.seen,grew=view==='Map'&&$('city').classList.contains('on')&&N>seen;
@@ -532,7 +545,7 @@ function construct(type){
   if(!old&&(cityLevel().l<(B.lv||1)||(B.cat==='Landmarks'&&all().some(x=>x.t===type))))return;
   const cost=B.cost*(old?old.l:1),xp=cost/4;
   if(S.coins<cost)return;
-  accrue();
+  accrue();act({t:'build',district:district(),cell:pick,type});
   const before=cityLevel().l;
   S.coins-=cost;S.cityXp+=xp;gain(Math.round(xp/5));
   p[pick]={t:type,l:old?old.l+1:1};S.city[district()]=p;popped=pick;
@@ -588,7 +601,7 @@ function hud(){
 }
 $('collect').onclick=()=>{
   accrue();const n=Math.floor(S.bank);if(n<1)return;
-  S.bank-=n;S.earned+=n;float('+'+n+' 🪙');reward(n,$('stats2'));tone([1319,1760,2093],'sine',.08,.06,.25);
+  act({t:'collect'});S.bank-=n;S.earned+=n;float('+'+n+' 🪙');reward(n,$('stats2'));tone([1319,1760,2093],'sine',.08,.06,.25);
 };
 // Pedestrians walk along the nearest road to a business (or stroll if there is none).
 let folk=[],prev=0,wait=0;
@@ -910,12 +923,12 @@ function spend(cost,change,msg){
 }
 function place(){
   if(!placing)return;const {t,rot}=placing,why=problem(t,pick,rot);if(why)return toast(why);
-  const n=district(),i=pick;placing=null;
+  const n=district(),i=pick;placing=null;act({t:'place',district:n,cell:i,type:t,rot});
   spend(GOLF[t].cost,()=>S.golf[n]=[...golfList(n),{t,i,rot,l:1,d:0}],GOLF[t].name+' opened');
 }
 function upgradeGolf(g){
   const cost=GOLF[g.t].cost*g.l;if(g.l>=5||S.coins<cost)return;
-  spend(cost,()=>g.l++,GOLF[g.t].name+' upgraded');
+  act({t:'upgrade',district:district(),cell:g.i});spend(cost,()=>g.l++,GOLF[g.t].name+' upgraded');
 }
 function golfPanel(){
   const g=covered()[pick],panel=$('panel');
@@ -934,7 +947,7 @@ function golfPanel(){
     panel.replaceChildren(head,info,mk(g.l===5?'Fully upgraded':'Upgrade 🪙 '+cost,'wide go',g.l===5||S.coins<cost,()=>upgradeGolf(g)),
       ...(G.big?[]:[mk('🏆 Play Daily Cup','wide',false,openCup),
       ...GDECO.map(([name,need],i)=>{const lock=need>=0&&!S.cups[need];
-        return mk(name+(lock?'<b>🔒 '+['Bronze','Silver','Gold'][need]+'</b>':''),(g.d||0)===i?'build on':'build',lock,()=>{g.d=i;save();renderCity()})})]));
+        return mk(name+(lock?'<b>🔒 '+['Bronze','Silver','Gold'][need]+'</b>':''),(g.d||0)===i?'build on':'build',lock,()=>{g.d=i;act({t:'deco',district:district(),cell:g.i,d:i});save();renderCity()})})]));
   }else{
     head.textContent=cat==='Mega'?'Mega landmarks':'Golf and country club';
     panel.replaceChildren(head,...Object.entries(GOLF).filter(([t,G])=>!!G.big===(cat==='Mega')).map(([t,G])=>mk(G.name+'<br>'+G.w+'×'+G.h+'<b>'+(cityLevel().l<G.lv?'🔒 City Lv '+G.lv:'🪙 '+G.cost)+'</b>','build',cityLevel().l<G.lv,()=>{placing={t,rot:false};renderCity()})));
@@ -944,7 +957,7 @@ function golfPanel(){
 const PRIZE=[0,50,100,200];
 let cup=null;
 function openCup(){
-  cup={hole:0,score:0,x:0,t:0,on:true};$('cup').style.display='grid';$('putt').disabled=false;nextHole();
+  cup={xs:[],hole:0,score:0,x:0,t:0,on:true};$('cup').style.display='grid';$('putt').disabled=false;nextHole();
   let prev=performance.now();
   const run=now=>{if(!cup)return;if(cup.on){cup.t+=Math.min(.05,(now-prev)/1000)*(1.1+cup.hole*.35);cup.x=Math.abs((cup.t%2)-1);$('meter').lastElementChild.style.left=cup.x*100+'%'}prev=now;requestAnimationFrame(run)};
   requestAnimationFrame(run);
@@ -956,13 +969,13 @@ function nextHole(){
   $('cupMsg').textContent='Score '+cup.score+' · Bronze 3, Silver 6, Gold 8';
 }
 function putt(){
-  if(!cup||!cup.on||cup.hole>2)return;cup.on=false;
+  if(!cup||!cup.on||cup.hole>2)return;cup.on=false;cup.xs.push(cup.x);
   const off=Math.abs(cup.x-cup.z)/(cup.w/2),pts=off<=.35?3:off<=.7?2:off<=1?1:0;
   cup.score+=pts;cup.hole++;tone(pts?[660,880]:[180],'sine');
   $('cupMsg').textContent=(pts?'Sunk it! +'+pts:'Missed')+' · score '+cup.score;
   if(cup.hole<3){const c=cup;$('putt').disabled=true;return setTimeout(()=>{if(cup===c){$('putt').disabled=false;nextHole()}},800)}
   const tier=cup.score>=8?3:cup.score>=6?2:cup.score>=3?1:0;
-  if(S.cupDay!==today()){S.cupDay=today();S.cupBest=0}
+  act({t:'cup',xs:cup.xs});if(S.cupDay!==today()){S.cupDay=today();S.cupBest=0}
   const win=Math.max(0,PRIZE[tier]-PRIZE[S.cupBest]);
   if(tier>S.cupBest){S.cups[tier-1]++;S.cupBest=tier}
   $('putt').disabled=true;
@@ -1118,7 +1131,7 @@ function stop(){
   // Score the position that is on screen, so what you see is what you get.
   const off=Math.abs(Math.atan2(Math.sin(angle-zone),Math.cos(angle-zone))),r=off/half;
   const [name,pay,xp]=r<=.25?['Perfect!',25,30]:r<=.6?['Great!',15,20]:r<=1?['Good',8,12]:['Missed',0,3];
-  S.rounds++;S.xp+=xp;S.m.plays++;
+  act({t:'spin',off:Math.atan2(Math.sin(angle-zone),Math.cos(angle-zone))});S.rounds++;S.xp+=xp;S.m.plays++;
   if(pay){S.streak++;S.best=Math.max(S.best,S.streak)}else S.streak=0;
   S.m.streak=Math.max(S.m.streak,S.streak);
   if(r<=.25){S.perfect++;S.m.perfects++}
@@ -1143,11 +1156,11 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');$(b.dataset.tab).classList.add('on');render();scrollTo(0,0);tone([440]);
 });
-$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;reward(100,$('bonus'))};
+$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;act({t:'bonus'});reward(100,$('bonus'))};
 $('mute').onclick=()=>{S.muted=!S.muted;save();render();tone([660])};
 $('reset').onclick=()=>$('modal').classList.add('on');
 $('no').onclick=()=>$('modal').classList.remove('on');
-$('yes').onclick=()=>{setTimeout(soundUI);const {muted,vol,music}=S,tut={state:S.tut.state||'done'};S=fresh();Object.assign(S,{muted,vol,music,tut});pick=0;newDay();save();$('modal').classList.remove('on');render();round();toast('Progress reset')};
+$('yes').onclick=()=>{setTimeout(soundUI);const {muted,vol,music}=S,tut={state:S.tut.state||'done'};S=fresh();Object.assign(S,{muted,vol,music,tut});pick=0;newDay();act({t:'reset'});save();$('modal').classList.remove('on');render();round();toast('Progress reset')};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;render()}});
 setInterval(()=>{if(S.day!==today())render()},30000);
 render();round();requestAnimationFrame(draw);
@@ -1340,7 +1353,7 @@ const STEPS=[
 {s:2,tab:'city',t:'Your city',x:()=>'This grid is your land. Tap a + square to choose where to build.',at:()=>$('mapwrap'),enter:()=>{tapped=false},done:()=>tapped},
 {s:2,tab:'city',t:'Buy your first house',x:()=>'Tap Buy on the House. It costs '+BUILDS.house.cost+' coins, takes a 1×1 square and appears on the square you chose.',at:()=>cardNamed('House'),
  enter:()=>{cat='Residential';if(plots()[pick]||covered()[pick])pick=Math.max(0,emptyPlot());
-  if(S.coins<BUILDS.house.cost&&!S.tut.gift){S.coins=BUILDS.house.cost;S.tut.gift=true;save();toast('Starter coins: enough for one house')}base=houses()},done:()=>houses()>base},
+  if(S.coins<BUILDS.house.cost&&!S.tut.gift){act({t:'tutgift'});S.coins=BUILDS.house.cost;S.tut.gift=true;save();toast('Starter coins: enough for one house')}base=houses()},done:()=>houses()>base},
 {s:2,tab:'city',t:'Footprints and placement',x:()=>'Small buildings fill one square. Golf courses and landmarks fill a block of squares: you see a preview, can rotate it, then confirm.',at:()=>$('mapwrap')},
 {s:3,tab:'city',t:'Your coins',x:()=>'This is your balance. Spins, collected income and rewards all go here.',at:()=>$('coinPill')},
 {s:3,tab:'city',t:'Passive income',x:()=>'Homes bring residents. Businesses, golf and landmarks earn coins from them. Your income is '+fmt(economy().rate)+' a minute'+(economy().rate?'.':', so add a food shop next.'),at:()=>$('stats2')},
@@ -1356,7 +1369,7 @@ function start(){openTab('play');goStep(0)}
 function skipAll(){setTut({state:'skipped'});toast('Tutorial skipped. Restart it under Collection, Settings.')}
 function finish(){
   const first=!S.tut.paid;Object.assign(S.tut,{state:'done',step:0,paid:true});
-  if(first)reward(REWARD,$('coinPill'));else{save();toast('Tutorial complete')}
+  if(first)act({t:'tutfinish'});if(first)reward(REWARD,$('coinPill'));else{save();toast('Tutorial complete')}
   openTab('city');tutTick();
 }
 const isNew=()=>!S.tut.state&&!S.rounds&&!S.coins&&!S.cityXp&&!S.earned&&!Object.values(S.city).some(a=>a.some(Boolean));
@@ -1411,6 +1424,120 @@ again.onclick=()=>{if(KEY==='spinCity.test.v1')return toast('Log out of Creator 
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&welcome.classList.contains('on'))e.stopPropagation()},true);
 setInterval(tutTick,200);tutTick();
 
+// ===== Server-checked coins and global leaderboard =====
+// Until the server is switched on for an account, none of this changes how the game plays.
+let online=false,sending=false,flushT=0,flushWait=2000;
+const qkey=()=>ukey()+'.acts';
+const queue=()=>jget(qkey())||{list:[],batch:null};
+const prefs=()=>({t:'prefs',muted:S.muted,vol:S.vol,music:S.music,seen:S.seen,tut:S.tut.state||'',step:S.tut.step||0});
+const mine=()=>session&&KEY===ukey();
+act=a=>{if(!online||!mine())return;const q=queue();q.list.push(a);jset(qkey(),q);status('Saving…',true);later(1200)};
+function later(ms){clearTimeout(flushT);flushT=setTimeout(flush,ms)}
+async function callGame(body){
+  const r=await fetch(SB+'/functions/v1/game',{method:'POST',headers:{apikey:SBKEY,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({tz:-new Date().getTimezoneOffset(),...body})});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok){const e=new Error((d&&d.error)||'Request failed');e.status=r.status;throw e}
+  return d;
+}
+// The server's copy wins. Only screen preferences that are newer on this device are kept.
+function adopt(d){
+  const busyCup=cup;
+  localStorage.setItem(KEY,JSON.stringify(d.state));S=load();
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(!busyCup){placing=null;render()}
+}
+async function flush(){
+  if(!online||!mine()||sending)return;
+  sending=true;const key=ukey(),qk=qkey();
+  try{
+    const q=queue();
+    if(!q.batch&&q.list.length){q.batch={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),actions:[...q.list.splice(0,190),prefs()]};jset(qk,q)}
+    const d=await callGame(q.batch?{batch:q.batch.id,actions:q.batch.actions}:{actions:[]});
+    if(!session||ukey()!==key||KEY!==key)return;
+    const now=queue(),refused=q.batch&&d.results&&d.results.slice(0,-1).includes(false);
+    now.batch=null;jset(qk,now);flushWait=2000;
+    if(now.list.length)later(300);else{adopt(d);status('Game saved')}
+    if(refused)toast('Some actions were not accepted by the server');
+  }catch(e){
+    if(e.message==='not_launched'){online=false;localStorage.removeItem(qk);return}
+    if(e.expired)return status('Log in again to sync',true);
+    status('Not yet synced · retrying',true);later(flushWait);flushWait=Math.min(60000,flushWait*2);
+  }finally{sending=false}
+}
+// Runs after the ordinary cloud sync, so the server imports the newest save.
+async function connect(){
+  if(!mine()||clash||online||meta().dirty&&!queue().list.length&&!queue().batch&&!localStorage.getItem(qkey()+'.on'))return;
+  try{
+    const q=queue(),pending=q.batch||q.list.length;
+    if(!pending){const d=await callGame({actions:[]});if(!mine())return;online=true;adopt(d);status('Game saved')}
+    else{online=true;await flush()}
+    localStorage.setItem(qkey()+'.on','1');
+  }catch(e){
+    if(e.message==='not_launched')localStorage.removeItem(qkey()+'.on');
+    else if(localStorage.getItem(qkey()+'.on')){online=true;later(flushWait)}
+  }
+}
+const legacy={hook:cloudHook,push,pull,leaving};
+cloudHook=ok=>{if(online&&mine()){if(!ok)status('Could not save on this device',true);return}legacy.hook(ok)};
+push=async()=>{if(online&&mine())return flush();await legacy.push()};
+pull=async()=>{if(online&&mine())return flush();await legacy.pull();await connect()};
+removeEventListener('pagehide',legacy.leaving);
+addEventListener('pagehide',()=>{if(online)flush();else legacy.leaving()});
+document.addEventListener('visibilitychange',()=>{if(online&&session){if(document.hidden)flush();else later(300)}});
+addEventListener('online',()=>{if(online)later(300)});
+const endBefore=endSession;
+endSession=()=>{online=false;clearTimeout(flushT);endBefore()};
+const logoutBefore=logoutPlayer;
+logoutPlayer=async()=>{
+  if(online){say('Saving before logging out…');for(let i=0;i<20&&(queue().list.length||queue().batch||sending);i++){await flush();await new Promise(r=>setTimeout(r,200))}
+    if(queue().list.length||queue().batch)return say('Not synced yet, so you are still logged in. Try again when online.')}
+  return logoutBefore();
+};
+if(session){if(localStorage.getItem(ukey()+'.acts.on'))online=true;setTimeout(()=>{if(online)flush();else if(!busy)connect()},2500)}
+
+// ----- Leaderboard -----
+const board=document.createElement('div');board.id='lb';document.body.appendChild(board);
+const lbBtn=document.createElement('button');lbBtn.id='lbOpen';lbBtn.textContent='Global leaderboard';$('play').appendChild(lbBtn);
+let lbKind='earned',lbTop=10,lbPage=0,lbTimer=0,lbSeq=0;
+const PAGE=25;
+const lbClose=()=>{board.classList.remove('on');clearInterval(lbTimer);lbSeq++};
+function lbShell(){
+  board.innerHTML='<div><header><h2>Global leaderboard</h2><button id="lbX">Close</button></header><p id="lbLive" role="status"><i></i><span>Connecting…</span></p><div class="seg" id="lbKinds"></div><div class="seg" id="lbTops"></div><div id="lbMe"></div><div id="lbName"></div><ol id="lbRows"></ol><div class="seg" id="lbPages"></div><p class="hint">Earned counts coins won by playing. Total also counts bought coins. Only usernames are shown.</p></div>';
+  $('lbX').onclick=lbClose;
+}
+function seg(id,items,now,pick){$(id).replaceChildren(...items.map(([v,label,off])=>{const b=mk(label,v===now?'on':'',!!off,()=>pick(v));return b}))}
+const lbRow=(r,me)=>{const li=document.createElement('li');li.className=(r.rank<=3?'top t'+r.rank:'')+(me?' me':'');
+  [['#'+r.rank],[r.username+(me?' (you)':'')],[fmt(Number(r.coins))]].forEach(([t])=>{const s=document.createElement('span');s.textContent=t;li.appendChild(s)});return li};
+function nameForm(note){
+  $('lbName').innerHTML='<p class="hint">'+note+'</p><input id="un" maxlength="16" placeholder="Username (3 to 16 letters or numbers)" autocomplete="off"><button id="unSave" class="go">Save username</button><p id="unMsg" role="status"></p>';
+  $('un').onkeydown=e=>e.stopPropagation();
+  $('unSave').onclick=async()=>{
+    const v=$('un').value.trim();
+    if(!/^[A-Za-z0-9_]{3,16}$/.test(v))return $('unMsg').textContent='Use 3 to 16 letters, numbers or _.';
+    try{await rest('rpc/set_username',{p_name:v});$('lbName').innerHTML='';lbLoad()}
+    catch(e){$('unMsg').textContent={username_taken:'That username is taken.',changed_recently:'You can change your username once a week.'}[e.message]||'Could not save. Try again.'}
+  };
+}
+async function lbLoad(){
+  const seq=++lbSeq;
+  seg('lbKinds',[['earned','Earned coins'],['total','Total coins']],lbKind,v=>{lbKind=v;lbPage=0;lbLoad()});
+  seg('lbTops',[[10,'Top 10'],[50,'Top 50'],[100,'Top 100']],lbTop,v=>{lbTop=v;lbPage=0;lbLoad()});
+  if(!session){$('lbLive').lastChild.textContent='Log in to see rankings';$('lbRows').replaceChildren();return}
+  try{
+    const [rows,me,prof]=await Promise.all([
+      rest('rpc/leaderboard',{p_board:lbKind,p_limit:Math.min(PAGE,lbTop-lbPage*PAGE),p_offset:lbPage*PAGE}),
+      rest('rpc/my_rank',{p_board:lbKind}),rest('profiles?select=username')]);
+    if(seq!==lbSeq)return;
+    $('lbRows').replaceChildren(...rows.map(r=>lbRow(r,r.is_me)));
+    if(!rows.length)$('lbRows').innerHTML='<p class="hint">No ranked players yet.</p>';
+    $('lbMe').replaceChildren(...(me[0]?[lbRow(me[0],true)]:[]));
+    if(!prof.length){if(!$('un'))nameForm('Choose a username to appear in the rankings. Don’t use your real name.')}
+    else $('lbName').innerHTML=me[0]?'':'<p class="hint">Your ranking appears once server-checked coins are on for your account.</p>';
+    seg('lbPages',lbTop>PAGE?[['prev','Previous',!lbPage],['next','Next',(lbPage+1)*PAGE>=lbTop||rows.length<PAGE]]:[],'',v=>{lbPage+=v==='next'?1:-1;lbLoad()});
+    $('lbLive').className='live';$('lbLive').lastChild.textContent='Live · updated '+new Date().toLocaleTimeString();
+  }catch(e){if(seq!==lbSeq)return;$('lbLive').className='';$('lbLive').lastChild.textContent='Offline · trying again'}
+}
+lbBtn.onclick=()=>{lbShell();board.classList.add('on');lbPage=0;lbLoad();clearInterval(lbTimer);lbTimer=setInterval(()=>{if(!document.hidden)lbLoad()},8000);tone([440,660])};
 </script>
 </body>
 </html>
