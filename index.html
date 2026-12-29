@@ -477,6 +477,7 @@ const goals=()=>({
     ['max5','Max out 5 buildings',count(b=>b.l===3),5,400,200],
     ['lv5','Reach city level 5',cityLevel().l,5,300,150],
     ['p25','Land 25 Perfect stops',S.perfect,25,300,150]]});
+const pop=()=>all().reduce((t,b)=>t+(HOMES[b.t]||0)*b.l,0);
 const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===t)),rate=economy().rate;return[
   ['🧱','First foundation',all().length>0,100,'found'],
   ['🌳','Green city',count(b=>b.t==='park')>=5,500,'green'],
@@ -493,7 +494,11 @@ const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===
   ['🗼','Cleared for take-off: open the airport',has1('airport'),50000,'airport'],
   ['🌟','World hub: airport at level 5',DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t==='airport'&&g.l===5)),250000,'hub'],
   ['💎','Tycoon: 2,000 coins a minute',rate>=2000,10000,'tycoon'],
-  ['💎','Mogul: 20,000 coins a minute',rate>=20000,100000,'mogul']]};
+  ['💎','Mogul: 20,000 coins a minute',rate>=20000,100000,'mogul'],
+  ...[[50,500],[250,2500],[1000,10000],[5000,50000]].map(([n,c])=>['👥',fmt(n)+' residents',pop()>=n,c,'pop'+n]),
+  ...[[10,2000],[20,10000],[30,30000],[50,150000]].map(([n,c])=>['🏙','Reach city level '+n,cityLevel().l>=n,c,'city'+n]),
+  ...DISTRICTS.slice(1).map((d,i)=>['✨','Unlock '+d.name,cityLevel().l>=d.lv,[300,800,1500,2500,4000,6000][i],'open'+(i+1)]),
+  ['⛳','Golf district: all four courses in one district',DISTRICTS.some((d,i)=>['mini','range','club','champ'].every(t=>golfList(i).some(g=>g.t===t))),20000,'golfdistrict']]};
 function claimAward(id){
   const a=awards().find(x=>x[4]===id);if(!a||!a[2]||S.done.includes('a:'+id))return;
   S.done.push('a:'+id);act({t:'award',id});reward(a[3],$('vList'));
@@ -501,7 +506,7 @@ function claimAward(id){
 function claim(g){
   const [id,,n,goal,coins,xp]=g,daily=id[0]==='d',list=daily?S.cd.got:S.done;
   if(n<goal||list.includes(id))return;
-  list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
+  accrue();list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
 }
 // The beach runs along the front-left coast of the map in every district.
 const BEACH=750;
@@ -638,9 +643,9 @@ function economy(){
   const golf=DISTRICTS.flatMap((d,n)=>golfList(n).map(g=>({...g,n})));
   golf.filter(g=>GOLF[g.t].big).forEach(g=>{const G=GOLF[g.t],q=rect(g);list.push({...g,golf:true,served:0,cap:0,demand:0,price:G.price,rate:G.price*MULT[g.l-1],at:iso(q.u+q.du/2,q.v+q.dv/2)})});
   golf.filter(g=>!GOLF[g.t].big).forEach(g=>{const G=GOLF[g.t],served=Math.min(G.cap*g.l,(G.base+pop*G.appeal)/golf.filter(x=>x.t===g.t).length),q=rect(g);
-    list.push({...g,golf:true,served,rate:served*G.price*(1+.25*(g.l-1))+(g.t==='champ'?300*g.l:0),cap:G.cap*g.l,demand:(G.base+pop*G.appeal)/golf.filter(x=>x.t===g.t).length,price:G.price,at:iso(q.u+q.du/2,q.v+q.dv/2)})});
-  const raw=list.reduce((t,b)=>t+b.rate,0),city=applyBonuses(list,every,golf),rate=list.reduce((t,b)=>t+b.rate,0);
-  return{pop,list,rate,raw,city,every,golf,total:every.length+golf.length};
+    list.push({...g,golf:true,served,rate:served*G.price*(1+.25*(g.l-1))+(g.t==='champ'?600*g.l:0),cap:G.cap*g.l,demand:(G.base+pop*G.appeal)/golf.filter(x=>x.t===g.t).length,price:G.price,at:iso(q.u+q.du/2,q.v+q.dv/2)})});
+  const raw=list.reduce((t,b)=>t+b.rate,0),bonus=applyBonuses(list,every,golf),rate=list.reduce((t,b)=>t+b.rate,0);
+  return{pop,list,rate,raw,...bonus,every,golf,total:every.length+golf.length};
 }
 // The till is worked out from elapsed time and holds at most 60 minutes of income.
 function accrue(){
@@ -651,8 +656,11 @@ function hud(){
   accrue();
   const e=economy(),n=district();
   $('stats2').innerHTML=[[e.pop,'Population'],[e.list.length,'Businesses'],[e.total,'Buildings'],[fmt(e.rate),'Coins/min'],[cityLevel().l,'City level']].map(([v,k])=>'<span><b>'+v+'</b>'+k+'</span>').join('');
-  const bonus=e.city.reduce((t,c)=>t+c[1],0);
-  $('econ2').textContent='Per hour '+fmt(e.rate*60)+' · total collected '+fmt(S.earned)+' · city bonus '+pct(bonus);
+  const next=[...LEVELS].reverse().find(([l])=>cityLevel().l<l);
+  const on=['City level ×'+e.mult+(next?' (×'+next[1]+' at level '+next[0]+')':' (maximum)'),...e.city.filter(c=>c[1]>0).map(([k,v])=>k+' '+pct(v))];
+  on.push(e.visitors?'Tourism: '+fmt(e.visitors)+' visitors, '+pct(e.boost)+' for shops, food, hotels and attractions':'Tourism: build golf or an airport to attract visitors');
+  if(starOn())on.push('Celebrity ×2 when you collect');
+  $('econ2').innerHTML='<b>'+fmt(e.rate)+' coins per minute</b> · '+fmt(e.rate*60)+' per hour · total collected '+fmt(S.earned)+'<br>'+on.join('<br>')+'<br><small>Your till holds up to 60 minutes of income, including while you are away.</small>';
   const ready=Math.floor(S.bank);
   $('collect').textContent=ready?'Collect 🪙 '+fmt(ready*starMult())+(starOn()?' (×2)':''):e.rate?'Customers are on the way…':'Build homes and businesses to earn';
   $('collect').disabled=!ready;
@@ -818,16 +826,28 @@ let placing=null;
 // ===== Late game: mega landmarks, bonuses and achievement rewards =====
 // They share the multi-plot system (and S.golf save slot) with the golf courses. price = coins per minute at level 1.
 Object.assign(GOLF,{
-biztower:{name:'Business Tower',w:2,h:2,cost:8000,lv:4,price:180,big:1,max:5,col:'#22d3ee'},
-hotel:{name:'Luxury Hotel',w:2,h:2,cost:12000,lv:5,price:270,big:1,max:5,col:'#f472b6'},
-megamall:{name:'Mega Shopping Mall',w:3,h:3,cost:20000,lv:6,price:450,big:1,max:5,col:'#fb923c'},
-arena:{name:'Grand Stadium',w:3,h:3,cost:30000,lv:7,price:700,big:1,max:1,col:'#4ade80'},
-convention:{name:'Convention Centre',w:3,h:2,cost:40000,lv:8,price:950,big:1,max:1,col:'#a78bfa'},
-entdist:{name:'Entertainment District',w:4,h:3,cost:60000,lv:9,price:1500,big:1,max:1,col:'#e879f9'},
-resort:{name:'Tourist Resort',w:4,h:4,cost:90000,lv:10,price:2300,big:1,max:1,col:'#2dd4bf'},
-airport:{name:'International Airport',w:6,h:4,cost:150000,lv:12,price:4000,big:1,max:1,col:'#60a5fa'}});
-const MULT=[1,1.8,2.8,4,5.5];
-const TOURIST=['hotel','resort','icecream','coffee','pizza','arcade','cinema','bowling','aquarium','stadium','arena','entdist','mini','champ'];
+biztower:{name:'Business Tower',w:2,h:2,cost:8000,lv:4,price:240,big:1,max:5,col:'#22d3ee'},
+hotel:{name:'Luxury Hotel',w:2,h:2,cost:12000,lv:5,price:390,big:1,max:5,col:'#f472b6'},
+megamall:{name:'Mega Shopping Mall',w:3,h:3,cost:20000,lv:6,price:700,big:1,max:5,col:'#fb923c'},
+arena:{name:'Grand Stadium',w:3,h:3,cost:75000,lv:7,price:1100,big:1,max:1,col:'#4ade80'},
+convention:{name:'Convention Centre',w:3,h:2,cost:180000,lv:8,price:1500,big:1,max:1,col:'#a78bfa'},
+entdist:{name:'Entertainment District',w:4,h:3,cost:450000,lv:9,price:2400,big:1,max:1,col:'#e879f9'},
+resort:{name:'Tourist Resort',w:4,h:4,cost:1200000,lv:10,price:3800,big:1,max:1,col:'#2dd4bf'},
+airport:{name:'International Airport',w:6,h:4,cost:3000000,lv:12,price:7000,big:1,max:1,col:'#60a5fa'}});
+const MULT=[1,2,3.2,4.6,6];
+// Permanent city-income multiplier by city level. Applied once, in applyBonuses().
+const LEVELS=[[50,12],[30,7],[20,4],[10,2],[5,1.5]];
+const levelMult=()=>(LEVELS.find(([l])=>cityLevel().l>=l)||[0,1])[1];
+// Landmark upgrades cost more each level. Golf and small buildings keep their old prices.
+const upCost=(t,l)=>GOLF[t]&&GOLF[t].big?GOLF[t].cost*[2,4,7,12][l-1]:(GOLF[t]||BUILDS[t]).cost*l;
+// Tourism: airports, golf courses and resorts bring visitors, and bigger cities bring more.
+const DRAW={airport:150,resort:80,champ:100,club:40,range:20,mini:10};
+const SPENDS=['shop','clothing','market','mall','megamall','range','club','icecream','coffee','pizza','hotel','resort','arcade','cinema','bowling','aquarium','stadium','arena','entdist','mini','champ'];
+function tourism(golf,pop){
+  const drawn=golf.reduce((t,g)=>t+(DRAW[g.t]||0)*g.l,0);
+  const visitors=drawn?Math.round(drawn+pop*.2+cityLevel().l*5):0;
+  return{visitors,boost:Math.min(.6,visitors/2000)};
+}
 const COMBOS=[['hotel','champ',.3,'Golf getaway'],['resort','champ',.3,'Golf resort'],['hotel','convention',.25,'Conference stay'],['biztower','convention',.25,'Business hub'],['arena','entdist',.25,'Big night out'],['megamall','entdist',.2,'Shop and play']];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e5?Math.floor(n/1e3)+'K':Math.floor(n).toLocaleString();
 const nameOf=t=>(GOLF[t]||BUILDS[t]).name;
@@ -837,18 +857,17 @@ function near(a,b){const p=box2(a),q=box2(b),gap=(x,w,y,z)=>Math.max(0,y-(x+w-1)
 function applyBonuses(list,every,golf){
   const things=[...every,...golf],ports=golf.filter(g=>g.t==='airport');
   const marks=new Set(things.filter(b=>(GOLF[b.t]&&GOLF[b.t].big)||(BUILDS[b.t]&&BUILDS[b.t].cat==='Landmarks')).map(b=>b.t)).size;
-  const city=[['City level',Math.min(.3,Math.max(0,cityLevel().l-5)*.02)],['Different landmarks',Math.min(.3,marks*.03)],['Neighbourhood (small buildings)',Math.min(.2,every.length*.002)]];
-  const all=1+city.reduce((t,c)=>t+c[1],0);
+  const city=[['Different landmarks',Math.min(.3,marks*.03)],['Neighbourhood (small buildings)',Math.min(.2,every.length*.002)]];
+  const mult=levelMult(),all=(1+city.reduce((t,c)=>t+c[1],0))*mult;
+  const tour=tourism(golf,every.reduce((t,b)=>t+(HOMES[b.t]||0)*b.l,0));
   list.forEach(b=>{
     const notes=[];let add=0;
-    if(TOURIST.includes(b.t)&&ports.length){
-      const l=ports[0].l,v=.03*l+(ports.some(p=>near(p,b))?.15+.05*(l-1):0);
-      add+=v;notes.push(['Airport tourism',v]);
-    }
+    if(SPENDS.includes(b.t)&&tour.boost){add+=tour.boost;notes.push(['Tourism',tour.boost])}
+    if(SPENDS.includes(b.t)&&ports.some(p=>near(p,b))){const v=.15+.05*(ports[0].l-1);add+=v;notes.push(['Near the airport',v])}
     COMBOS.forEach(([x,y,v,label])=>{const other=b.t===x?y:b.t===y?x:null;if(other&&things.some(o=>o.t===other&&o.n===b.n)){add+=v;notes.push([label+' with '+nameOf(other),v])}});
     b.base=b.rate;b.notes=notes;b.rate=b.base*(1+add)*all;
   });
-  return city;
+  return{city,mult,all,...tour};
 }
 const pct=v=>'+'+Math.round(v*100)+'%';
 // The real change to city income if this building went up one level.
@@ -966,7 +985,7 @@ function problem(t,i,rot){
   if(limit&&DISTRICTS.reduce((k,d,n)=>k+golfList(n).filter(x=>x.t===t).length,0)>=limit)return limit===1?'Only one '+G.name+' per city':'Limit of '+limit+' reached';
   if(i%13+w>size()||(i/13|0)+h>size())return 'Not enough unlocked land here';
   if(cells(g).some(c=>p[c]||used[c]))return 'That would overlap a building';
-  if(S.coins<G.cost)return 'Need '+(G.cost-S.coins)+' more coins';
+  if(S.coins<G.cost)return 'Need '+fmt(G.cost-S.coins)+' more coins';
   return '';
 }
 function preview(){
@@ -987,7 +1006,7 @@ function place(){
   spend(GOLF[t].cost,()=>S.golf[n]=[...golfList(n),{t,i,rot,l:1,d:0}],GOLF[t].name+' opened');
 }
 function upgradeGolf(g){
-  const cost=GOLF[g.t].cost*g.l;if(g.l>=5||S.coins<cost)return;
+  const cost=upCost(g.t,g.l);if(g.l>=5||S.coins<cost)return;
   act({t:'upgrade',district:district(),cell:g.i});spend(cost,()=>g.l++,GOLF[g.t].name+' upgraded');
 }
 function golfPanel(){
@@ -999,18 +1018,18 @@ function golfPanel(){
   if(placing){
     const G=GOLF[placing.t],[w,h]=dims(placing),why=problem(placing.t,pick,placing.rot);
     head.textContent=G.name+' · '+w+'×'+h;info.textContent=why||'Tap the map to move the preview. The tapped plot is its top corner.';
-    panel.replaceChildren(head,info,mk('Build 🪙 '+G.cost,'go',!!why,place),mk('Rotate','',G.w===G.h,()=>{placing.rot=!placing.rot;renderCity()}),mk('Cancel','',false,()=>{placing=null;renderCity()}));
+    panel.replaceChildren(head,info,mk('Build 🪙 '+fmt(G.cost),'go',!!why,place),mk('Rotate','',G.w===G.h,()=>{placing.rot=!placing.rot;renderCity()}),mk('Cancel','',false,()=>{placing=null;renderCity()}));
   }else if(g){
-    const G=GOLF[g.t],q=economy().list.find(x=>x.golf&&x.n===district()&&x.i===g.i),cost=G.cost*g.l,[w,h]=dims(g);
+    const G=GOLF[g.t],q=economy().list.find(x=>x.golf&&x.n===district()&&x.i===g.i),cost=g.l<5?upCost(g.t,g.l):0,[w,h]=dims(g);
     head.textContent=G.name+' · level '+g.l+' of 5';
     info.textContent=w+'×'+h+' plots · '+(G.big?'':'visitors '+q.served.toFixed(1)+' of '+G.cap*g.l+' per minute · ')+fmt(q.rate)+' coins per minute'+q.notes.map(([k,v])=>' · '+pct(v)+' '+k).join('');
-    panel.replaceChildren(head,info,mk(g.l===5?'Fully upgraded':'Upgrade 🪙 '+cost,'wide go',g.l===5||S.coins<cost,()=>upgradeGolf(g)),
+    panel.replaceChildren(head,info,mk(g.l===5?'Fully upgraded':'Upgrade 🪙 '+fmt(cost),'wide go',g.l===5||S.coins<cost,()=>upgradeGolf(g)),
       ...(G.big?[]:[mk('🏆 Play Daily Cup','wide',false,openCup),
       ...GDECO.map(([name,need],i)=>{const lock=need>=0&&!S.cups[need];
         return mk(name+(lock?'<b>🔒 '+['Bronze','Silver','Gold'][need]+'</b>':''),(g.d||0)===i?'build on':'build',lock,()=>{g.d=i;act({t:'deco',district:district(),cell:g.i,d:i});save();renderCity()})})]));
   }else{
     head.textContent=cat==='Mega'?'Mega landmarks':'Golf and country club';
-    panel.replaceChildren(head,...Object.entries(GOLF).filter(([t,G])=>!!G.big===(cat==='Mega')).map(([t,G])=>mk(G.name+'<br>'+G.w+'×'+G.h+'<b>'+(cityLevel().l<G.lv?'🔒 City Lv '+G.lv:'🪙 '+G.cost)+'</b>','build',cityLevel().l<G.lv,()=>{placing={t,rot:false};renderCity()})));
+    panel.replaceChildren(head,...Object.entries(GOLF).filter(([t,G])=>!!G.big===(cat==='Mega')).map(([t,G])=>mk(G.name+'<br>'+G.w+'×'+G.h+'<b>'+(cityLevel().l<G.lv?'🔒 City Lv '+G.lv:'🪙 '+fmt(G.cost))+'</b>','build',cityLevel().l<G.lv,()=>{placing={t,rot:false};renderCity()})));
   }
 }
 // Daily Cup: three skill putts, no chance involved. Coins pay only for beating today's best tier.
@@ -1060,10 +1079,14 @@ function debugPanel(){
     return '<div class="card"><div><b>'+name+' · level '+b.l+' · '+f(q?q.rate:0)+'/min</b><p>'+why+'<br>'+where+'</p></div></div>';
   });
   const line=(k,v)=>'<p>'+k+': <b>'+v+'</b></p>';
-  $('vList').innerHTML='<h2>Economy debug</h2><div class="card"><div>'+
+  const next=[...LEVELS].reverse().find(([l])=>cityLevel().l<l);
+  $('vList').innerHTML='<h2>Your economy</h2><div class="card"><div>'+
+    line('Total income',fmt(e.rate)+' coins per minute')+
+    line('City level multiplier','×'+e.mult+(next?' (×'+next[1]+' at level '+next[0]+')':' (maximum)'))+
+    line('Tourism',e.visitors?fmt(e.visitors)+' visitors, '+pct(e.boost)+' for shops, food, hotels and attractions':'build golf or an airport to attract visitors')+
+    line('Celebrity visit',starOn()?'×2 when you collect':'not visiting')+
     line('Total collected all time',fmt(S.earned))+
-    line('Actual rate',f(e.rate)+' per minute')+
-    line('Actual rate',(e.rate/60).toFixed(3)+' per second')+
+        line('Actual rate',(e.rate/60).toFixed(3)+' per second')+
     line('Measured from the till',paid===null?'measuring…':full?'paused, till full':paid.toFixed(3)+' per second')+
     line('Population',e.pop)+
     
@@ -1112,9 +1135,10 @@ function picture(t,l){
 // Same formula as economy(); "extra" is 1 when pricing a new copy.
 function estimate(t,l,extra){
   const e=economy(),n=[...e.every,...e.golf].filter(b=>b.t===t).length+extra,G=GOLF[t];
-  if(G)return G.big?G.price*MULT[l-1]:Math.min(G.cap*l,(G.base+e.pop*G.appeal)/n)*G.price*(1+.25*(l-1))+(t==='champ'?300*l:0);
+  if(G)return G.big?G.price*MULT[l-1]:Math.min(G.cap*l,(G.base+e.pop*G.appeal)/n)*G.price*(1+.25*(l-1))+(t==='champ'?600*l:0);
   const c=ECON[t];return c?Math.min(c[1]*l,e.pop*c[0]/n)*c[2]:0;
 }
+const payback=(cost,gain)=>{if(gain<=0)return 'no direct income';const m=cost/gain;return m<1?'under 1 min of income':m<90?Math.round(m)+' min of income':(m/60).toFixed(1)+' h of income'};
 function item(t,lines,label,off,fn,l=1){
   const G=GOLF[t],B=G||BUILDS[t],el=document.createElement('div');
   el.className='item'+(BIG.includes(t)?' big':'');el.style.cssText='--nc:'+(B.col||'#4ade80');
@@ -1128,10 +1152,11 @@ function shopMenu(){
   const size=t=>GOLF[t]?GOLF[t].w+'×'+GOLF[t].h:'1×1';
   const home=(t,l)=>HOMES[t]?' · '+HOMES[t]*l+' residents':'';
   const owned=(t,l,coins)=>{
-    const top=GOLF[t]?5:3,max=l>=top,cost=(GOLF[t]||BUILDS[t]).cost*l,i=g?g.i:pick,q=e.list.find(x=>x.t===t&&x.n===district()&&x.i===i);
+    const top=GOLF[t]?5:3,max=l>=top,cost=l<top?upCost(t,l):0,i=g?g.i:pick,q=e.list.find(x=>x.t===t&&x.n===district()&&x.i===i);
     const extra=max?0:gainFrom(t,district(),i);
-    return[['Level <b>'+l+' of '+top+'</b> · '+size(t)+' plots','Income <b>'+fmt(q?q.rate:0)+'/min</b>'+home(t,l)+(q?q.notes.map(([k,v])=>'<br>'+pct(v)+' '+k).join(''):''),
-      max?'Fully upgraded':'Upgrade price <b>🪙 '+fmt(cost)+'</b><br>Next level: <b>+'+fmt(extra)+'/min</b> for your city'+(HOMES[t]?' and +'+HOMES[t]+' residents':'')],
+    const cur=q?q.rate:0;
+    return[['Level <b>'+l+' of '+top+'</b> · '+size(t)+' plots','Current income <b>'+fmt(cur)+'/min</b>'+home(t,l)+(q?q.notes.map(([k,v])=>'<br>'+pct(v)+' '+k).join(''):''),
+      max?'Fully upgraded':'Upgraded income <b>'+fmt(cur+extra)+'/min</b>',max?'':'Upgrade price <b>🪙 '+fmt(cost)+'</b><br>City income increase <b>+'+fmt(extra)+'/min</b>'+(HOMES[t]?' and +'+HOMES[t]+' residents':'')+'<br>Earns back in <b>'+payback(cost,extra)+'</b>'],
       max?'Max level':S.coins<cost?'Upgrade · need '+fmt(cost-S.coins):'Upgrade 🪙 '+fmt(cost),max||S.coins<cost];
   };
   if(g){
@@ -1143,7 +1168,7 @@ function shopMenu(){
   const head=document.createElement('h3');head.textContent='Choose a building';
   panel.replaceChildren(head,grid(keys.map(t=>{
     const B=GOLF[t]||BUILDS[t],mine=[...e.every,...e.golf].filter(x=>x.t===t),lock=B.lv>lv,one=mine.length&&(t==='champ'||B.cat==='Landmarks'||mine.length>=(B.max||1e9)),poor=S.coins<B.cost;
-    return item(t,['<b>🪙 '+fmt(B.cost)+'</b> · '+size(t)+' plots',(B.big?'Base income <b>':'Income about <b>')+fmt(estimate(t,1,1))+'/min</b>'+home(t,1),
+    return item(t,['<b>🪙 '+fmt(B.cost)+'</b> · '+size(t)+' plots',(B.big?'Base income <b>':'Income about <b>')+fmt(estimate(t,1,1)*e.all)+'/min</b>'+home(t,1),
       mine.length?'Owned '+mine.length+' · best level '+Math.max(...mine.map(x=>x.l)):'Not owned yet'],
       one?'Built':lock?'🔒 City Lv '+B.lv:poor?'Buy · need '+fmt(B.cost-S.coins):'Buy',!!one||lock||poor,
       GOLF[t]?()=>{placing={t,rot:false};renderCity()}:()=>construct(t));
@@ -1680,6 +1705,7 @@ setInterval(()=>{
 if(/[?&]celebrity/.test(location.search))setTimeout(()=>starPreview=Date.now()+60000,800);
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['Bigger city, bigger income','City level now multiplies income, up to ×12. New tourism system, richer landmarks and new milestone rewards.'],
 ['Celebrity visits','Rare stars stroll your streets with photographers. Spins and city income pay ×2 for 3 minutes, and crowds pack your arcades and shops.'],
 ['Beach','Unlock a beach along the coast of your map for 750 coins.'],
 ['Global leaderboard','Pick a username and see the Top 10, 50 and 100. Sign in to join.'],
