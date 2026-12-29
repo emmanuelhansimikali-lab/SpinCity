@@ -139,6 +139,21 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #lb li.top{border-color:#ffd23f;background:linear-gradient(90deg,#ffd23f33,var(--panel));box-shadow:0 0 14px #ffd23f55}#lb li.t1{border-width:2px;box-shadow:0 0 22px #ffd23f99}#lb li.top span:first-child{color:#ffd23f}
 #lb input{display:block;width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#05061c;color:#fff;user-select:text;-webkit-user-select:text;box-sizing:border-box}#unSave{width:100%;margin-top:8px}
 </style>
+<script>
+// The game has moved. Visitors to the old address are sent to the new one.
+if(location.hostname.endsWith('github.io')){
+  const to='https://spincity.spincity2211.workers.dev/'+(location.pathname.endsWith('hq.html')?'hq.html':'')+location.hash;
+  let signedIn=null,guest=null;
+  try{signedIn=localStorage.getItem('spinCity.session');guest=JSON.parse(localStorage.getItem('spinCity.v1'))}catch(e){}
+  if(signedIn||!guest||!(guest.rounds||guest.coins||guest.cityXp))location.replace(to);
+  else addEventListener('DOMContentLoaded',()=>{
+    const a=document.createElement('a');a.href=to;
+    a.textContent='Spin City has moved. To keep this progress, create an account here first, then tap to open the new address.';
+    a.style.cssText='display:block;position:relative;z-index:30;padding:14px;background:#ffd23f;color:#05061c;font:700 14px system-ui;text-align:center';
+    document.body.prepend(a);
+  });
+}
+</script>
 </head>
 <body>
 <div id="bg"></div>
