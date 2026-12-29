@@ -146,6 +146,10 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 body.star2 #coinPill{position:relative;border-color:#ffd23f;box-shadow:0 0 16px #ffd23f}
 body.star2 #coinPill::after{content:'×2';position:absolute;top:-9px;right:-8px;background:#ffd23f;color:#05061c;font:900 12px system-ui;border-radius:99px;padding:2px 6px}
 body.star2 #stop::after{content:' ×2';color:#ffd23f}
+#newsOpen{display:block;margin:10px auto 0;font-size:14px}#newsOpen b{margin-left:8px;background:#ff5fd2;color:#fff;font-size:11px;border-radius:99px;padding:2px 7px}
+#news{position:fixed;inset:0;display:none;overflow:auto;background:#05061cf7;z-index:18;padding:max(16px,env(safe-area-inset-top)) 14px 40px}
+#news.on{display:block}#news>div{max-width:440px;margin:auto}#news header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#news article{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px}#news h3{margin:0 0 4px;color:#ffd23f;font-size:16px}#news p{margin:0;font-size:14px}
 </style>
 <script>
 // The game has moved. Visitors to the old address are sent to the new one.
@@ -1674,6 +1678,24 @@ setInterval(()=>{
   if(online&&mine())act({t:'starcheck'});else if(starRoll())save();
 },60000);
 if(/[?&]celebrity/.test(location.search))setTimeout(()=>starPreview=Date.now()+60000,800);
+// ===== What's new. Add new updates at the TOP of this list. =====
+const NEWS=[
+['Celebrity visits','Rare stars stroll your streets with photographers. Spins and city income pay ×2 for 3 minutes, and crowds pack your arcades and shops.'],
+['Beach','Unlock a beach along the coast of your map for 750 coins.'],
+['Global leaderboard','Pick a username and see the Top 10, 50 and 100. Sign in to join.'],
+['Fair play','Coins for signed-in players are now checked by the server.'],
+['New web address','Spin City now lives at spincity.spincity2211.workers.dev.']];
+const newsBox=document.createElement('div');newsBox.id='news';document.body.appendChild(newsBox);
+const newsBtn=document.createElement('button');newsBtn.id='newsOpen';$('play').appendChild(newsBtn);
+const newsLabel=()=>{let seen='';try{seen=localStorage.getItem('spinCity.news')}catch(e){}
+  newsBtn.textContent='What’s new';if(seen!==NEWS[0][0]){const b=document.createElement('b');b.textContent='NEW';newsBtn.appendChild(b)}};
+newsBtn.onclick=()=>{
+  newsBox.innerHTML='<div><header><h2>What’s new</h2><button id="newsX">Close</button></header>'+NEWS.map(([t,d])=>'<article><h3>'+t+'</h3><p>'+d+'</p></article>').join('')+'</div>';
+  $('newsX').onclick=()=>newsBox.classList.remove('on');
+  newsBox.classList.add('on');try{localStorage.setItem('spinCity.news',NEWS[0][0])}catch(e){}
+  newsLabel();tone([440,660]);
+};
+newsLabel();
 </script>
 </body>
 </html>
