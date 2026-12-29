@@ -23,7 +23,7 @@ if(location.hostname.endsWith('github.io')){
   });
 }
 </script>
-</head><body><main><h1>SPIN CITY HQ</h1><p id="msg" role="status">Loading…</p><div id="out"></div></main>
+</head><body><main><h1>SPIN CITY HQ</h1><p id="msg" role="status">Loading…</p><div id="out"></div><button id="star" hidden>Start a celebrity visit in my city</button><p id="starMsg" role="status"></p></main>
 <script>
 const SB='https://ijutzqapbawrfykluodt.supabase.co',KEY='sb_publishable_tU0DXEgc8Y8duHaDSrm76g_ctrKLEAx',STORE='spinCity.session';
 const $=id=>document.getElementById(id);
@@ -41,6 +41,7 @@ async function rpc(name,args){
   return api('/rest/v1/rpc/'+name,args||{},session.access_token);
 }
 function login(note){
+  $('star').hidden=true;
   clearInterval(timer);$('msg').textContent=note||'Log in with your creator account.';
   const em=el('input'),pw=el('input'),go=el('button','Log in');em.type='email';em.placeholder='Email';pw.type='password';pw.placeholder='Password';
   go.onclick=async()=>{$('msg').textContent='Please wait…';try{keep(await api('/auth/v1/token?grant_type=password',{email:em.value.trim(),password:pw.value}));start()}catch(e){$('msg').textContent=e.message}};
@@ -72,9 +73,18 @@ async function refresh(){
     else $('msg').textContent='Could not reach the server. Trying again…';
   }
 }
+$('star').onclick=async()=>{
+  $('starMsg').textContent='Calling a star…';
+  try{
+    await rpc('admin_stats');
+    const r=await fetch(SB+'/functions/v1/game',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({actions:[{t:'starforce'}]})});
+    const d=await r.json();if(!r.ok||!d.results[0])throw new Error();
+    $('starMsg').textContent='On the way! Open the game now. Double coins last 3 minutes.';
+  }catch(e){$('starMsg').textContent='Could not start a visit. Try again.'}
+};
 async function start(){
   live=el('div');sales=el('div');const packs=el('div');$('out').replaceChildren(live,sales,packs);
-  const m=await refresh();if(m)packs.replaceChildren(el('h2','Coin packs'),el('p','The shop is not open yet, so nothing here is on sale to players.'),...m.packs.map(packBox));
+  const m=await refresh();$('star').hidden=!m;if(m)packs.replaceChildren(el('h2','Coin packs'),el('p','The shop is not open yet, so nothing here is on sale to players.'),...m.packs.map(packBox));
   clearInterval(timer);timer=setInterval(()=>{if(!document.hidden&&live.isConnected)refresh()},15000);
 }
 session?start():login();
