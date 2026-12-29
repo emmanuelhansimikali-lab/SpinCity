@@ -179,6 +179,7 @@ if(location.hostname.endsWith('github.io')){
 <div class="chips" id="districts"></div>
 <p class="hint" id="complete"></p>
 <div id="mapwrap"><svg id="board" viewBox="0 0 1090 645" aria-label="Your city"><g id="ground"></g><g id="cars"></g><g id="builds"></g><g id="folk" style="pointer-events:none"></g><g id="tags" style="pointer-events:none"></g></svg></div>
+<button id="beachBtn" class="go" style="width:100%;margin-top:8px"></button>
 <p class="hint">Swipe the map to explore.</p>
 <button id="daynight"></button>
 <div class="chips" id="cats"></div>
@@ -241,7 +242,7 @@ const MISSIONS=[
 {id:'streak',name:'Hit the zone 5 times in a row',goal:5,pay:80}];
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-const fresh=()=>({coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
+const fresh=()=>({beach:false,coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
 function load(){
   const s=fresh();
   try{
@@ -481,6 +482,26 @@ function claim(g){
   if(n<goal||list.includes(id))return;
   list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
 }
+// The beach runs along the front-left coast of the map in every district.
+const BEACH=750;
+function beachArt(F){
+  const v=F+.2,out=v+1.7;
+  let b=poly([[-60,370],iso(-.2,out),iso(F+1,out),[560,660],[-60,660]],'#0b6fa4')+tile(-.2,v,F+.4,1.7,'#f2d58a','stroke="#fff3c4" stroke-width="2"');
+  [.35,.95,1.6].forEach((d,k)=>b+='<path d="M'+iso(-.2,out+d)+'L'+iso(F-d,out+d)+'" stroke="#bae6fd" stroke-width="'+(4-k)+'" stroke-linecap="round" stroke-dasharray="26 18" fill="none"><animate attributeName="stroke-dashoffset" from="0" to="'+(k%2?88:-88)+'" dur="'+(3+k)+'s" repeatCount="indefinite"/></path>');
+  [1.2,4.4,7.6,10.8,14].forEach((u,i)=>{
+    const [x,y]=iso(u,v+.8),c=['#ff5fd2','#22e3ff','#ffd23f','#f97316','#a78bfa'][i];
+    b+='<path d="M'+(x+6)+' '+(y+7)+'l22 11 14-7-22-11Z" fill="'+c+'" opacity=".85"/><path d="M'+x+' '+(y+4)+'v-28" stroke="#fff" stroke-width="3"/><path d="M'+(x-21)+' '+(y-21)+'Q'+x+' '+(y-45)+' '+(x+21)+' '+(y-21)+'Z" fill="'+c+'" stroke="#fff" stroke-width="2"/>';
+    const [px,py]=iso(u+1.5,v+.7);
+    b+='<path d="M'+px+' '+(py+4)+'q-6-18 2-34" stroke="#92400e" stroke-width="5" fill="none"/>'+[[-22,6],[-16,-10],[2,-15],[19,-8],[22,8]].map(([dx,dy])=>'<path d="M'+(px+2)+' '+(py-30)+'q'+dx/2+' '+(dy-12)+' '+dx+' '+dy+'" stroke="#34d399" stroke-width="5" stroke-linecap="round" fill="none"/>').join('');
+  });
+  return b;
+}
+function showBeach(){const w=$('mapwrap');w.scrollLeft=0;w.scrollTop=w.scrollHeight}
+$('beachBtn').onclick=()=>{
+  if(S.beach)return showBeach();
+  if(S.coins<BEACH)return;
+  act({t:'beach'});S.coins-=BEACH;S.beach=true;save();render();showBeach();tone([523,659,784,1047],'sine',.14,.11,.35);toast('Beach unlocked!');
+};
 function renderCity(){
   if(S.cd.day!==today())S.cd={day:today(),built:0,up:0,got:[]};
   const lv=cityLevel(),n=district(),d=DISTRICTS[n],p=plots(),b=p[pick];
@@ -499,6 +520,9 @@ function renderCity(){
   let g=tile(-.2,-.2,F+.4,F+.4,'#10122e','stroke="'+d.edge+'55" stroke-width="3"')+tile(0,0,E,E,n===1?'#0e7490':'#171a45','stroke="'+d.edge+'" stroke-width="3"');
   for(let k=0;k<=Math.ceil(N/2);k++){const r=Math.min(k*2.4,E-.4);g+=tile(r,0,.4,E,'#30334f')+tile(0,r,E,.4,'#30334f')}
   [[90,80],[980,80],[70,560],[1010,560],[300,40],[780,40]].forEach(([x,y])=>g+=text(x,y,d.deco,34));
+  if(S.beach)g+=beachArt(F);
+  $('beachBtn').textContent=S.beach?'View your beach':S.coins<BEACH?'Unlock the beach 🪙 '+BEACH+' · need '+(BEACH-S.coins)+' more':'Unlock the beach 🪙 '+BEACH;
+  $('beachBtn').disabled=!S.beach&&S.coins<BEACH;
   $('ground').innerHTML=g;
   const used=covered();
   const big=golfList(n).map(g=>{const [w,h]=dims(g);return[g.i%13+(g.i/13|0)+(w+h)/2-1,golfArt(g)]});
