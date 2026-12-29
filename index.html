@@ -80,6 +80,20 @@ nav button{font-size:12px}
 #mapwrap{height:min(56dvh,440px);overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:22px}
 #board{width:1090px;height:645px;max-width:none;margin:0;border:0;border-radius:0;display:block}
 .unlock{animation:land .9s backwards}
+.drop{animation:drop 2.4s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes drop{0%{transform:translateY(-420px);opacity:0}35%{transform:translateY(0);opacity:1;filter:brightness(2.5)}45%{transform:translateY(-22px)}55%{transform:translateY(0)}100%{filter:none}}
+.ascend{animation:ascend 2.6s ease-out both}
+@keyframes ascend{0%{transform:translateY(190px);opacity:0;filter:brightness(4) drop-shadow(0 0 30px #ffd23f)}60%{opacity:1}85%{transform:translateY(-8px)}100%{transform:none;filter:none}}
+#wow{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:#05061ce8;overflow:hidden}
+#wow>div{position:relative;width:100%;max-width:360px;text-align:center;padding:18px;border:2px solid #22e3ff;border-radius:24px;background:#10133c;box-shadow:0 0 40px #22e3ff88;animation:in .5s}
+#wow.wonder>div{border-color:#ffd23f;box-shadow:0 0 60px #ffd23faa}
+#wow small{color:var(--gold);font-weight:900;letter-spacing:2px}
+#wow>div>svg{width:100%;height:200px}
+#wow h2{margin:6px 0}#wow button{width:100%;min-height:50px}
+#wow i{position:absolute;top:-24px;width:8px;height:14px;background:var(--c);font-style:normal;font-size:20px;animation:fall 3.2s linear infinite}
+#wow i:not(:empty){background:none;width:auto;height:auto}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.drop,.ascend,#wow i{animation:none}}
 @keyframes land{from{opacity:0;transform:translateY(-60px);filter:brightness(3)}}
 @media(prefers-reduced-motion:reduce){.unlock{animation:none}}
 .ico{width:1.2em;height:1.2em;vertical-align:-.25em}
@@ -501,8 +515,8 @@ const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===
   ['🌟','Triple crown: 3 gold trophies',S.cups[2]>=3,3000,'triple'],
   ['👑','District complete',DISTRICTS.some((d,i)=>percent(i)>=100),25000,'district'],
   ['🏙','First mega landmark',DISTRICTS.some((d,i)=>golfList(i).some(g=>GOLF[g.t].big&&!GOLF[g.t].cat)),5000,'mega'],
-  ['🗼','Cleared for take-off: open the airport',has1('airport'),50000,'airport'],
-  ['🌟','World hub: airport at level 5',DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t==='airport'&&g.l===5)),250000,'hub'],
+  ['🗼','Cleared for take-off: open the regional airport',has1('airport'),50000,'airport'],
+  ['🌟','World hub: regional airport at level 5',DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t==='airport'&&g.l===5)),250000,'hub'],
   ['💎','Tycoon: 2,000 coins a minute',rate>=2000,10000,'tycoon'],
   ['💎','Mogul: 20,000 coins a minute',rate>=20000,100000,'mogul'],
   ...[[50,500],[250,2500],[1000,10000],[5000,50000]].map(([n,c])=>['👥',fmt(n)+' residents',pop()>=n,c,'pop'+n]),
@@ -510,6 +524,9 @@ const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===
   ...DISTRICTS.slice(1).map((d,i)=>['✨','Unlock '+d.name,cityLevel().l>=d.lv,[300,800,1500,2500,4000,6000][i],'open'+(i+1)]),
   ['⛳','Golf district: all four courses in one district',DISTRICTS.some((d,i)=>['mini','range','club','champ'].every(t=>golfList(i).some(g=>g.t===t))),20000,'golfdistrict'],
   ['🎡','Open a theme park',has1('themepark'),30000,'themepark'],
+  ['💎','First Mega Landmark',DISTRICTS.some((d,i)=>golfList(i).some(g=>GOLF[g.t].tier==='mega')),500000,'bigmega'],
+  ...Object.entries(GOLF).filter(([t,G])=>G.gift).map(([t,G])=>['👑','World Wonder: '+G.name,has1(t),G.gift,t]),
+  ['🌟','All three World Wonders',['skyline','cruiseport','expo'].every(has1),25000000,'allwonders'],
   ['🚆','Connected city: bus, train and monorail',Object.keys(TRANSIT).every(has1),25000,'connected']]};
 function claimAward(id){
   const a=awards().find(x=>x[4]===id);if(!a||!a[2]||S.done.includes('a:'+id))return;
@@ -563,7 +580,7 @@ function renderCity(){
   $('beachBtn').disabled=!S.beach&&S.coins<BEACH;
   $('ground').innerHTML=g;
   const used=covered();
-  const big=golfList(n).map(g=>{const [w,h]=dims(g);return[g.i%13+(g.i/13|0)+(w+h)/2-1,golfArt(g)]});
+  const big=golfList(n).map(g=>{const [w,h]=dims(g);return[g.i%13+(g.i/13|0)+(w+h)/2-1,landed(g,golfArt(g))]});
   $('builds').innerHTML=big.concat([...Array(169).keys()].map(i=>[i%13+(i/13|0),(i=>{
     if(used[i])return '';const c=i%13,r=i/13|0,u=AT[c],v=AT[r],[x,y]=iso(u,v),it=p[i],ring=Math.max(c,r)+1;
     if(ring>N)return '<g data-lock="'+Math.ceil((ring-3)/2)+'">'+tile(u-.5,v-.5,1,1,'#1b1d3d','stroke="#fff2" stroke-dasharray="4 4"')+text(x,y+5,'🔒',13)+'</g>';
@@ -575,7 +592,7 @@ function renderCity(){
   if(placing)$('builds').innerHTML+=preview();
   if(grew){S.seen=N;save();toast('New land unlocked: '+N+'×'+N)}
   const w=$('mapwrap');if(!centred&&w.clientWidth){w.scrollLeft=(1090-w.clientWidth)/2;centred=true}
-  $('cats').replaceChildren(...[...new Set(Object.values(BUILDS).map(B=>B.cat)),'Golf','Mega','Theme Parks','Transport'].map(c=>mk(c,c===cat?'on':'',false,()=>{cat=c;renderCity()})));
+  $('cats').replaceChildren(...[...new Set(Object.values(BUILDS).map(B=>B.cat)),'Golf','City Landmarks','Theme Parks','Transport','Mega Landmarks','World Wonders'].map(c=>mk(c,c===cat?'on':'',false,()=>{cat=c;renderCity()})));
   $('cats').style.display=b?'none':'';
   const head=document.createElement('h3');
   if(b){
@@ -840,46 +857,59 @@ let placing=null;
 Object.assign(GOLF,{
 biztower:{name:'Business Tower',w:2,h:2,cost:8000,lv:4,price:240,big:1,max:5,col:'#22d3ee'},
 hotel:{name:'Luxury Hotel',w:2,h:2,cost:12000,lv:5,price:390,big:1,max:5,col:'#f472b6'},
-megamall:{name:'Mega Shopping Mall',w:3,h:3,cost:20000,lv:6,price:700,big:1,max:5,col:'#fb923c'},
+megamall:{name:'Shopping Plaza',w:3,h:3,cost:20000,lv:6,price:700,big:1,max:5,col:'#fb923c'},
 arena:{name:'Grand Stadium',w:3,h:3,cost:75000,lv:7,price:1100,big:1,max:1,col:'#4ade80'},
 convention:{name:'Convention Centre',w:3,h:2,cost:180000,lv:8,price:1500,big:1,max:1,col:'#a78bfa'},
 entdist:{name:'Entertainment District',w:4,h:3,cost:450000,lv:9,price:2400,big:1,max:1,col:'#e879f9'},
 resort:{name:'Tourist Resort',w:4,h:4,cost:1200000,lv:10,price:3800,big:1,max:1,col:'#2dd4bf'},
-airport:{name:'International Airport',w:6,h:4,cost:3000000,lv:12,price:7000,big:1,max:1,col:'#60a5fa'},
+airport:{name:'Regional Airport',w:6,h:4,cost:3000000,lv:12,price:7000,big:1,max:1,col:'#60a5fa'},
 waterpark:{name:'Water Park',cat:'Theme Parks',w:3,h:3,cost:40000,lv:7,price:800,big:1,max:1,col:'#38bdf8'},
 themepark:{name:'Theme Park',cat:'Theme Parks',w:5,h:5,cost:1000000,lv:11,price:2800,big:1,max:1,col:'#f43f5e'},
 busstation:{name:'Bus Station',cat:'Transport',w:2,h:2,cost:3000,lv:3,price:60,big:1,max:1,col:'#facc15'},
 trainstation:{name:'Train Station',cat:'Transport',w:3,h:2,cost:18000,lv:6,price:300,big:1,max:1,col:'#fb7185'},
 monorail:{name:'Monorail Hub',cat:'Transport',w:2,h:2,cost:100000,lv:10,price:1200,big:1,max:1,col:'#c084fc'}});
+// Mega Landmarks and World Wonders. city = city-wide income bonus, draw = visitors, cap = raises the tourism limit, gift = paid once on completion.
+Object.assign(GOLF,{
+grandhotel:{name:'Grand Hotel Tower',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:3000000,lv:20,price:5000,big:1,max:1,col:'#f472b6',city:.04,draw:200,cap:.04,tall:190,icon:'🏨'},
+megaairport:{name:'International Airport',tier:'mega',cat:'Mega Landmarks',w:7,h:5,cost:5000000,lv:22,price:8000,big:1,max:1,col:'#38bdf8',city:.05,draw:400,cap:.08,tall:175,icon:'✈️'},
+supermall:{name:'Mega Shopping Mall',tier:'mega',cat:'Mega Landmarks',w:5,h:4,cost:6000000,lv:24,price:9000,big:1,max:1,col:'#fb923c',city:.05,draw:250,cap:.05,tall:130,icon:'🛍️'},
+megastadium:{name:'Mega Stadium',tier:'mega',cat:'Mega Landmarks',w:5,h:5,cost:8000000,lv:26,price:11000,big:1,max:1,col:'#4ade80',city:.06,draw:300,cap:.05,tall:130,icon:'⚽'},
+finance:{name:'Financial Centre',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:12000000,lv:30,price:15000,big:1,max:1,col:'#22d3ee',city:.1,draw:100,cap:.02,tall:200,icon:'💼'},
+megaresort:{name:'Mega Resort',tier:'mega',cat:'Mega Landmarks',w:6,h:6,cost:15000000,lv:35,price:18000,big:1,max:1,col:'#2dd4bf',city:.07,draw:400,cap:.1,tall:150,icon:'🏝️'},
+skyline:{name:'Skyline Tower',tier:'wonder',cat:'World Wonders',w:5,h:5,cost:50000000,lv:40,price:50000,big:1,max:1,col:'#c084fc',city:.2,draw:600,cap:.15,gift:5000000,tall:230,icon:'🗼'},
+cruiseport:{name:'International Cruise Port',tier:'wonder',cat:'World Wonders',w:7,h:5,cost:75000000,lv:45,price:68000,big:1,max:1,col:'#60a5fa',city:.25,draw:900,cap:.2,gift:8000000,tall:150,icon:'🚢'},
+expo:{name:'World Expo Centre',tier:'wonder',cat:'World Wonders',w:7,h:6,cost:100000000,lv:50,price:85000,big:1,max:1,col:'#ffd23f',city:.3,draw:1200,cap:.25,gift:10000000,tall:190,icon:'🎡'}});
+const grow=l=>1+.2*(l-1);
+const landBonus=golf=>golf.reduce((t,g)=>t+(GOLF[g.t].city||0)*grow(g.l),0);
 // Public transport boosts the whole city: [level 1 boost, extra per level]
 const TRANSIT={busstation:[.04,.01],trainstation:[.07,.02],monorail:[.1,.03]};
 const transit=golf=>golf.reduce((t,g)=>t+(TRANSIT[g.t]?TRANSIT[g.t][0]+TRANSIT[g.t][1]*(g.l-1):0),0);
-const catOf=G=>G.cat||(G.big?'Mega':'Golf');
-const landCat=()=>cat==='Golf'||cat==='Mega'||cat==='Theme Parks'||cat==='Transport';
+const catOf=G=>G.cat||(G.big?'City Landmarks':'Golf');
+const landCat=()=>Object.values(GOLF).some(G=>catOf(G)===cat);
 const MULT=[1,2,3.2,4.6,6];
 // Permanent city-income multiplier by city level. Applied once, in applyBonuses().
 const LEVELS=[[50,12],[30,7],[20,4],[10,2],[5,1.5]];
 const levelMult=()=>(LEVELS.find(([l])=>cityLevel().l>=l)||[0,1])[1];
 // Landmark upgrades cost more each level. Golf and small buildings keep their old prices.
-const upCost=(t,l)=>GOLF[t]&&GOLF[t].big?GOLF[t].cost*[2,4,7,12][l-1]:(GOLF[t]||BUILDS[t]).cost*l;
+const upCost=(t,l)=>GOLF[t]&&GOLF[t].big?GOLF[t].cost*(GOLF[t].tier?[1,2,3.5,6]:[2,4,7,12])[l-1]:(GOLF[t]||BUILDS[t]).cost*l;
 // Tourism: airports, golf courses and resorts bring visitors, and bigger cities bring more.
 const DRAW={themepark:200,waterpark:80,monorail:100,trainstation:60,busstation:20,airport:150,resort:80,champ:100,club:40,range:20,mini:10};
-const SPENDS=['themepark','waterpark','shop','clothing','market','mall','megamall','range','club','icecream','coffee','pizza','hotel','resort','arcade','cinema','bowling','aquarium','stadium','arena','entdist','mini','champ'];
+const SPENDS=['grandhotel','megaairport','supermall','megastadium','megaresort','skyline','cruiseport','expo','themepark','waterpark','shop','clothing','market','mall','megamall','range','club','icecream','coffee','pizza','hotel','resort','arcade','cinema','bowling','aquarium','stadium','arena','entdist','mini','champ'];
 function tourism(golf,pop){
-  const drawn=golf.reduce((t,g)=>t+(DRAW[g.t]||0)*g.l,0);
+  const drawn=golf.reduce((t,g)=>t+(DRAW[g.t]||GOLF[g.t].draw||0)*g.l,0);
   const visitors=drawn?Math.round(drawn+pop*.2+cityLevel().l*5):0;
-  return{visitors,boost:Math.min(.6,visitors/2000)};
+  return{visitors,boost:Math.min(golf.reduce((t,g)=>t+(GOLF[g.t].cap||0),.6),visitors/2000)};
 }
-const COMBOS=[['hotel','champ',.3,'Golf getaway'],['resort','champ',.3,'Golf resort'],['hotel','convention',.25,'Conference stay'],['biztower','convention',.25,'Business hub'],['arena','entdist',.25,'Big night out'],['megamall','entdist',.2,'Shop and play'],['themepark','hotel',.25,'Theme park holiday'],['themepark','waterpark',.2,'Fun precinct']];
+const COMBOS=[['hotel','champ',.3,'Golf getaway'],['resort','champ',.3,'Golf resort'],['hotel','convention',.25,'Conference stay'],['biztower','convention',.25,'Business hub'],['arena','entdist',.25,'Big night out'],['megamall','entdist',.2,'Shop and play'],['themepark','hotel',.25,'Theme park holiday'],['themepark','waterpark',.2,'Fun precinct'],['cruiseport','megaresort',.25,'Island hopping'],['expo','grandhotel',.25,'Delegate stays']];
 const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e5?Math.floor(n/1e3)+'K':Math.floor(n).toLocaleString();
 const nameOf=t=>(GOLF[t]||BUILDS[t]).name;
 const box2=b=>{const [w,h]=GOLF[b.t]?dims(b):[1,1];return{c:b.i%13,r:b.i/13|0,w,h}};
 function near(a,b){const p=box2(a),q=box2(b),gap=(x,w,y,z)=>Math.max(0,y-(x+w-1),x-(y+z-1));return a.n===b.n&&Math.max(gap(p.c,p.w,q.c,q.w),gap(p.r,p.h,q.r,q.h))<=3}
 // Turns base incomes into final ones. Returns the city-wide bonuses.
 function applyBonuses(list,every,golf){
-  const things=[...every,...golf],ports=golf.filter(g=>g.t==='airport');
+  const things=[...every,...golf],ports=golf.filter(g=>g.t==='airport'||g.t==='megaairport');
   const marks=new Set(things.filter(b=>(GOLF[b.t]&&GOLF[b.t].big)||(BUILDS[b.t]&&BUILDS[b.t].cat==='Landmarks')).map(b=>b.t)).size;
-  const city=[['Public transport',transit(golf)],['Different landmarks',Math.min(.3,marks*.03)],['Neighbourhood (small buildings)',Math.min(.2,every.length*.002)]];
+  const city=[['Public transport',transit(golf)],['Mega Landmarks and Wonders',landBonus(golf)],['Different landmarks',Math.min(.3,marks*.03)],['Neighbourhood (small buildings)',Math.min(.2,every.length*.002)]];
   const mult=levelMult(),all=(1+city.reduce((t,c)=>t+c[1],0))*mult;
   const tour=tourism(golf,every.reduce((t,b)=>t+(HOMES[b.t]||0)*b.l,0));
   list.forEach(b=>{
@@ -896,7 +926,13 @@ function ownAt(t,n,i){
   const golf=!!GOLF[t],a=golf?S.golf[n]:S.city[n],b=golf?a.find(g=>g.i===i&&g.t===t):a[i];
   b.l++;const q=economy().list.find(x=>x.n===n&&x.i===i&&x.t===t);b.l--;return q?q.rate:0;
 }
-const boosts=(t,l)=>TRANSIT[t]?'<br>Boosts your whole city <b>'+pct(TRANSIT[t][0]+TRANSIT[t][1]*(l-1))+'</b>':'';
+const boosts=(t,l)=>{const G=GOLF[t];if(G&&G.tier)return '<br>Boosts your whole city <b>'+pct(G.city*grow(l))+'</b><br>Tourism <b>+'+fmt(G.draw*l)+'</b> visitors, limit <b>'+pct(G.cap)+'</b>';
+  return TRANSIT[t]?'<br>Boosts your whole city <b>'+pct(TRANSIT[t][0]+TRANSIT[t][1]*(l-1))+'</b>':''};
+// Real change to city income from adding a first copy of a landmark.
+function gainNew(t){
+  const n=district(),was=S.golf[n],before=economy().rate;S.golf[n]=[...golfList(n),{t,i:0,l:1}];
+  const after=economy().rate;S.golf[n]=was;return after-before;
+}
 // The real change to city income if this building went up one level.
 function gainFrom(t,n,i){
   const now=economy().rate,golf=!!GOLF[t],a=golf?S.golf[n]:S.city[n];
@@ -975,12 +1011,50 @@ function megaArt(g){
     s+=quad(0,0,1,1,'#312e81')+blk(.3,.3,16,42+l*5,'#7c3aed')+blk(.7,.65,8,30,'#94a3b8')+sign(.3,.3,56+l*5,'MONORAIL','#e9d5ff');
     const [x,y]=P(.1,.7),[u,v]=P(.95,.7);
     s+='<path d="M'+x+' '+(y-30)+'L'+u+' '+(v-30)+'" stroke="#c084fc" stroke-width="5"/><g><rect x="-13" y="-10" width="26" height="12" rx="6" fill="#f8fafc" stroke="#c084fc" stroke-width="2"/><animateMotion dur="8s" repeatCount="indefinite" path="M'+x+' '+(y-30)+'L'+u+' '+(v-30)+'L'+x+' '+(y-30)+'"/></g>'+crowd(.15,.9,.85,.9,3+l);
+  }else if(GOLF[g.t].tier&&g.t!=='megaairport'){
+    const car=(c,a,b,a2,b2,d,at)=>mover('<rect x="-8" y="-6" width="16" height="8" rx="3" fill="'+c+'" stroke="#fff"/>',[[a,b],[a2,b2],[a,b]],d,at);
+    const spire=(a,b,h,c)=>{const [x,y]=P(a,b);return '<path d="M'+x+' '+(y-h)+'v-26" stroke="#fff" stroke-width="2"/><circle class="win" cx="'+x+'" cy="'+(y-h-28)+'" r="3.5" fill="'+c+'"/>'};
+    const fire=(a,b,h,c,d)=>{const [x,y]=P(a,b),cy=y-h;return '<g opacity="0"><path d="'+[0,45,90,135,180,225,270,315].map(k=>{const r=k*Math.PI/180;return 'M'+(x+Math.cos(r)*6)+' '+(cy+Math.sin(r)*6)+'L'+(x+Math.cos(r)*22)+' '+(cy+Math.sin(r)*22)}).join('')+'" stroke="'+c+'" stroke-width="3" stroke-linecap="round"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;.1;.4;1" dur="4s" begin="-'+d+'s" repeatCount="indefinite"/></g>'};
+    const fountain=(a,b)=>{const [x,y]=P(a,b);return oval(a,b,20,'#0ea5e9','stroke="#e0f2fe" stroke-width="2"')+'<path class="win" d="M'+x+' '+y+'v-22M'+x+' '+(y-20)+'q-10-6-14 12M'+x+' '+(y-20)+'q10-6 14 12" stroke="#e0f2fe" stroke-width="2" fill="none"/>'};
+    s+=quad(0,0,1,1,{grandhotel:'#4a1d4f',supermall:'#431407',megastadium:'#14532d',finance:'#0f2942',megaresort:'#0f766e',skyline:'#2e1065',cruiseport:'#075985',expo:'#3f2d0c'}[g.t])+quad(.02,.02,.96,.96,'none','stroke="'+GOLF[g.t].col+'" stroke-dasharray="6 5" class="win"')+beam(.08,.08)+beam(.92,.08);
+    if(g.t==='grandhotel'){
+      s+=blk(.3,.3,30,70+l*9,'#db2777')+blk(.3,.3,20,112+l*9,'#f9a8d4')+spire(.3,.3,112+l*9,'#ffd23f')+blk(.66,.24,18,54+l*6,'#be185d')+blk(.22,.64,18,46+l*6,'#be185d')+sign(.3,.3,126+l*9,'GRAND','#ffd23f')+quad(.5,.5,.42,.42,'#831843')+fountain(.72,.72)+palm(.52,.92)+palm(.92,.52)+car('#111827',.1,.92,.9,.92,8,0)+car('#ffd23f',.92,.1,.92,.9,10,3)+crowd(.55,.55,.9,.9,4+l);
+    }else if(g.t==='supermall'){
+      s+=quad(0,.78,1,.2,'#1f2937')+blk(.22,.24,40,26+l*3,'#ea580c')+blk(.55,.18,40,34+l*3,'#fb923c')+blk(.82,.3,34,26+l*3,'#c2410c')+blk(.24,.56,32,20+l*3,'#9333ea');
+      const [x,y]=P(.55,.4);s+='<path d="M'+(x-44)+' '+y+'a44 36 0 0 1 88 0Z" fill="#7dd3fc99" stroke="#fff" stroke-width="2"/><path d="M'+x+' '+y+'v-36M'+(x-22)+' '+y+'q4-30 22-36q18 6 22 36" stroke="#fff" fill="none"/>'+sign(.55,.18,50+l*3,'MEGA MALL','#fed7aa')+sign(.22,.24,38+l*3,'SHOP','#f0abfc')+sign(.82,.3,38+l*3,'DINE','#22e3ff')+fountain(.55,.66)+crowd(.1,.72,.9,.72,8+l)+crowd(.55,.48,.55,.95,4)+car('#22e3ff',.05,.88,.95,.88,7,0)+car('#ff5fd2',.95,.93,.05,.93,9,2);
+    }else if(g.t==='megastadium'){
+      const [x,y]=P(.5,.5);s+='<ellipse cx="'+x+'" cy="'+(y-6)+'" rx="124" ry="62" fill="#334155" stroke="#fff" stroke-width="3"/><ellipse cx="'+x+'" cy="'+(y-24)+'" rx="124" ry="62" fill="#1e3a8a" stroke="#4ade80" stroke-width="5"/><ellipse class="win" cx="'+x+'" cy="'+(y-22)+'" rx="100" ry="49" fill="none" stroke="#ffd23f" stroke-width="7" stroke-dasharray="3 7"/><ellipse cx="'+x+'" cy="'+(y-18)+'" rx="76" ry="37" fill="#16a34a" stroke="#fff" stroke-width="2"/><path d="M'+x+' '+(y-55)+'v74" stroke="#fff"/><ellipse cx="'+x+'" cy="'+(y-18)+'" rx="18" ry="9" fill="none" stroke="#fff"/>';
+      ['#fff','#ef4444','#38bdf8','#ef4444','#38bdf8','#fff'].forEach((c,i)=>s+=mover(person(c),[[.4+i*.035,.42+i%3*.05],[.62-i*.03,.55-i%2*.08],[.4+i*.035,.42+i%3*.05]],3+i%3,i));
+      [[.14,.14],[.86,.14],[.14,.86],[.86,.86]].forEach(([a,b])=>{const [u,v]=P(a,b);s+='<path d="M'+u+' '+v+'v-78" stroke="#cbd5e1" stroke-width="4"/><rect class="win" x="'+(u-12)+'" y="'+(v-92)+'" width="24" height="14" rx="3" fill="#fef9c3"/>'});
+      s+=fire(.3,.3,90,'#ffd23f',0)+fire(.7,.4,100,'#ff5fd2',2)+sign(.5,.9,8,'MEGA STADIUM','#bbf7d0')+crowd(.1,.96,.9,.96,7+l)+car('#ffd23f',.96,.2,.96,.85,9,0);
+    }else if(g.t==='finance'){
+      s+=quad(.1,.1,.8,.8,'#1e293b')+blk(.3,.24,22,108+l*10,'#0891b2')+spire(.3,.24,108+l*10,'#ef4444')+blk(.68,.34,22,86+l*9,'#4338ca')+spire(.68,.34,86+l*9,'#22e3ff')+blk(.3,.66,20,68+l*7,'#0369a1')+blk(.72,.72,26,30+l*4,'#64748b')+sign(.72,.72,44+l*4,'BANK','#ffd23f');
+      const [x,y]=P(.5,.9);s+='<path class="win" d="M'+(x-30)+' '+y+'l14-10 12 6 16-16 14 4" stroke="#4ade80" stroke-width="3" fill="none"/>'+car('#111827',.05,.5,.95,.5,6,0)+car('#111827',.5,.95,.5,.05,7,3)+car('#ffd23f',.05,.94,.95,.94,8,1)+crowd(.2,.82,.8,.82,6+l);
+    }else if(g.t==='megaresort'){
+      s+=quad(0,.74,1,.26,'#fcd34d')+quad(0,.88,1,.12,'#0ea5e9','class="win"')+oval(.5,.52,76,'#22d3ee','stroke="#fff" stroke-width="4"')+oval(.64,.58,36,'#67e8f9')+oval(.34,.5,14,'#fcd34d');
+      s+=blk(.14,.14,34,48+l*7,'#f8fafc')+blk(.36,.1,30,62+l*7,'#2dd4bf')+blk(.6,.1,30,48+l*7,'#f8fafc')+blk(.86,.2,26,32+l*5,'#2dd4bf')+blk(.1,.4,24,28+l*5,'#f8fafc')+sign(.36,.1,76+l*7,'MEGA RESORT','#ffd23f')+palm(.34,.5);
+      [[.08,.62],[.22,.7],[.8,.66],[.92,.46],[.5,.72],[.94,.72],[.06,.76]].forEach(([a,b])=>s+=palm(a,b));
+      [.1,.24,.38,.52,.66,.8].forEach((a,i)=>s+=oval(a,.81,10,['#ef4444','#a855f7','#fff','#f472b6'][i%4]));
+      s+=crowd(.12,.78,.88,.78,9+l)+crowd(.4,.55,.62,.6,4)+mover('<path d="M-12 0h24l-5 6h-14ZM0 0v-18l11 15Z" fill="#fff"/>',[[.05,.95],[.95,.95],[.05,.95]],16)+mover('<path d="M-9 0h18l-4 5h-10Z" fill="#ef4444"/>',[[.95,.93],[.05,.93],[.95,.93]],11);
+    }else if(g.t==='skyline'){
+      const [x,y]=P(.5,.45),h=170+l*10;s+=oval(.5,.45,62,'#4c1d95','stroke="#c084fc" stroke-width="3"')+'<path d="M'+(x-30)+' '+y+'L'+(x-7)+' '+(y-h)+'h14L'+(x+30)+' '+y+'Z" fill="#7c3aed" stroke="#e9d5ff" stroke-width="2"/><path class="win" d="M'+x+' '+y+'V'+(y-h)+'" stroke="#fef08a" stroke-width="5" stroke-dasharray="4 8"/><ellipse cx="'+x+'" cy="'+(y-h*.72)+'" rx="34" ry="13" fill="#f0abfc" stroke="#fff" stroke-width="2"/><ellipse class="win" cx="'+x+'" cy="'+(y-h*.72)+'" rx="44" ry="17" fill="none" stroke="#22e3ff" stroke-width="3" stroke-dasharray="6 9"/><ellipse cx="'+x+'" cy="'+(y-h)+'" rx="20" ry="8" fill="#22e3ff" stroke="#fff"/>'+spire(.5,.45,h,'#ef4444');
+      s+=blk(.14,.2,18,36,'#4338ca')+blk(.84,.2,18,46,'#4338ca')+fountain(.18,.8)+fountain(.82,.8)+fire(.2,.3,130,'#ffd23f',0)+fire(.82,.35,150,'#22e3ff',1.4)+fire(.6,.1,170,'#ff5fd2',2.7)+sign(.5,.92,6,'SKYLINE TOWER','#e9d5ff')+mover('<ellipse rx="9" ry="4" fill="#f8fafc"/><path d="M-12-5h24" stroke="#ffd23f" stroke-width="2"/>',[[.05,.1],[.95,.3],[.6,.9],[.05,.1]],12)+crowd(.1,.9,.9,.9,9+l)+car('#ff5fd2',.05,.66,.95,.66,9,0);
+    }else if(g.t==='cruiseport'){
+      s+=quad(0,.42,1,.58,'#0369a1')+quad(0,.3,1,.14,'#a8a29e')+quad(.46,.44,.06,.34,'#a8a29e');
+      s+=blk(.16,.14,40,22+l*3,'#e0f2fe')+blk(.42,.12,34,30+l*3,'#38bdf8')+blk(.9,.14,10,62+l*5,'#f8fafc')+spire(.9,.14,62+l*5,'#ef4444')+sign(.42,.12,44+l*3,'CRUISE PORT','#bae6fd');
+      const ship=(c,k)=>'<g transform="scale('+k+')"><path d="M-52-4h104l-14 18h-78Z" fill="#f8fafc" stroke="'+c+'" stroke-width="3"/><path d="M-36-4v-12h66v12M-24-16v-10h42v10" fill="#e2e8f0" stroke="#64748b"/><path class="win" d="M-32-10h58M-20-21h34M-38 4h74" stroke="#facc15" stroke-width="3" stroke-dasharray="4 4"/><path d="M-8-26v-12h9v12M8-26v-10h8v10" fill="'+c+'"/></g>';
+      const [x,y]=P(.24,.62),[u,v]=P(.74,.56);s+='<g transform="translate('+x+' '+y+')">'+ship('#ef4444',1)+'</g><g transform="translate('+u+' '+v+')">'+ship('#7c3aed',.85)+'</g>'+mover(ship('#0ea5e9',.6),[[.08,.9],[.92,.9],[.08,.9]],20)+mover('<path d="M-9 0h18l-4 5h-10ZM0 0v-14l9 12Z" fill="#fff"/>',[[.95,.76],[.55,.8],[.95,.76]],13)+crowd(.05,.34,.95,.34,9+l)+crowd(.49,.44,.49,.76,4)+car('#facc15',.05,.38,.95,.38,10,0)+fire(.6,.2,100,'#22e3ff',1);
+    }else{
+      const [x,y]=P(.5,.42),ball=y-62;s+=oval(.5,.45,96,'#78350f','stroke="#ffd23f" stroke-width="3"')+'<path d="M'+(x-26)+' '+y+'L'+x+' '+(ball+20)+'L'+(x+26)+' '+y+'" stroke="#fff" stroke-width="6" fill="none"/><circle cx="'+x+'" cy="'+ball+'" r="46" fill="#fbbf2455" stroke="#ffd23f" stroke-width="3"/>'+[14,30].map(r=>'<ellipse cx="'+x+'" cy="'+ball+'" rx="'+r+'" ry="46" fill="none" stroke="#fde68a"/><ellipse cx="'+x+'" cy="'+ball+'" rx="46" ry="'+r+'" fill="none" stroke="#fde68a"/>').join('')+'<ellipse class="win" cx="'+x+'" cy="'+ball+'" rx="68" ry="18" fill="none" stroke="#22e3ff" stroke-width="4" stroke-dasharray="10 8"/>'+spire(.5,.42,108,'#ff5fd2');
+      [['#ef4444',.14,.18],['#22c55e',.84,.16],['#3b82f6',.12,.64],['#a855f7',.88,.62]].forEach(([c,a,b],i)=>{const [u,v]=P(a,b);s+=blk(a,b,28,26+l*3+i*5,c)+'<path d="M'+u+' '+(v-30-l*3-i*5)+'v-22h16l-4 6 4 6h-16" fill="'+c+'" stroke="#fff"/>'});
+      s+=sign(.5,.82,4,'WORLD EXPO','#fde68a')+fountain(.3,.82)+fountain(.7,.82)+fire(.15,.4,150,'#ff5fd2',0)+fire(.5,.1,190,'#ffd23f',1)+fire(.86,.4,140,'#22e3ff',2)+fire(.3,.05,170,'#4ade80',3)+crowd(.1,.94,.9,.94,12+l)+crowd(.5,.6,.5,.95,5)+crowd(.2,.7,.8,.7,6)+car('#f8fafc',.04,.04,.96,.04,11,0)+car('#f43f5e',.97,.1,.97,.95,9,2);
+    }
   }else{
     s+=quad(0,0,1,1,'#3b4262')+quad(.02,.66,.96,.24,'#111827','stroke="#64748b"')+quad(.02,.52,.96,.07,'#1f2937')+quad(.12,.58,.05,.1,'#1f2937')+quad(.82,.58,.05,.1,'#1f2937');
     for(let i=0;i<10;i++)s+=quad(.07+i*.09,.772,.045,.016,'#fff');
     for(let i=0;i<13;i++)s+=lamp(.03+i*.078,.66,'#22e3ff')+lamp(.03+i*.078,.9,'#ffd23f');
     s+=blk(.3,.22,34,16+l*3,'#2563eb')+blk(.48,.22,34,20+l*3,'#60a5fa')+blk(.66,.22,34,16+l*3,'#2563eb');
-    const [x,y]=P(.48,.22),t=y-20-l*3;s+='<path d="M'+(x-46)+' '+t+'q46-30 92 0" fill="#bae6fdaa" stroke="#fff" stroke-width="2"/>'+sign(.48,.22,50+l*3,'✈ INTERNATIONAL','#bae6fd');
+    const [x,y]=P(.48,.22),t=y-20-l*3;s+='<path d="M'+(x-46)+' '+t+'q46-30 92 0" fill="#bae6fdaa" stroke="#fff" stroke-width="2"/>'+sign(.48,.22,50+l*3,(g.t==='megaairport'?'✈ INTERNATIONAL':'✈ REGIONAL'),'#bae6fd');
     s+=blk(.9,.22,6,44+l*5,'#94a3b8')+blk(.9,.22,13,8,'#0ea5e9').replace(/(\d+\.?\d*),(\d+\.?\d*)/g,(m,a,b)=>a+','+(b-44-l*5))+lamp(.9,.22,'#ef4444').replace(/cy="([\d.]+)"/,(m,v)=>'cy="'+(v-58-l*5)+'"');
     s+=blk(.1,.2,18,14,'#475569');
     const plane=(c,k)=>'<g transform="scale('+k+')"><path d="M-22 0q4-6 30-4l12 2q4 2 0 4q-18 4-38 2Z" fill="#f8fafc" stroke="'+c+'"/><path d="M0-2L-10-18h6L12-2ZM2 3L-8 18h6L12 2Z" fill="'+c+'"/><path d="M-20-2l-4-11h6l8 10Z" fill="'+c+'"/><circle cx="14" cy="0" r="1.5" fill="#0ea5e9"/><circle class="win" cx="-22" r="2" fill="#ef4444"/></g>';
@@ -989,6 +1063,12 @@ function megaArt(g){
     const flight=(c,pts,op,dur,begin)=>'<g><animateMotion dur="'+dur+'s" begin="-'+begin+'s" repeatCount="indefinite" path="M'+pts+'"/><animate attributeName="opacity" values="'+op+'" dur="'+dur+'s" begin="-'+begin+'s" repeatCount="indefinite"/><g transform="rotate('+ang+')">'+plane(c,1)+'</g></g>';
     s+=flight('#ef4444',(ax-110)+' '+(ay-145)+'Q'+[ax,ay-8]+' '+[mx,my]+'L'+[bx,by],'0;1;1;0',11,0);
     s+=flight('#38bdf8',[ax,ay]+'L'+[mx,my]+'Q'+[bx,by-6]+' '+(bx+100)+' '+(by-90),'0;1;1;0',9,4.5);
+    if(g.t==='megaairport'){
+      s+=quad(.02,.92,.96,.07,'#111827','stroke="#64748b"')+blk(.1,.1,30,24+l*3,'#1d4ed8')+blk(.76,.1,40,30+l*3,'#38bdf8')+blk(.05,.45,9,96+l*5,'#cbd5e1')+blk(.05,.45,20,10,'#0ea5e9').replace(/(\d+\.?\d*),(\d+\.?\d*)/g,(m,a,b)=>a+','+(b-96-l*5));
+      for(let i=0;i<14;i++)s+=lamp(.03+i*.072,.955,'#4ade80');
+      for(let i=0;i<4;i++){const [px,py]=P(.34+i*.16,.34);s+='<g transform="translate('+px+' '+py+') rotate(-55)">'+plane(['#0ea5e9','#f43f5e','#22c55e','#ffd23f'][i],.75)+'</g>'}
+      s+=flight('#a855f7',[bx+110,by-120]+'Q'+P(.8,.955)+' '+P(.5,.955)+'L'+P(0,.955),'0;1;1;0',13,2)+flight('#22c55e',(ax-90)+' '+(ay-170)+'L'+(bx+90)+' '+(by-150),'0;1;1;0',17,7)+crowd(.55,.2,.9,.45,8)+mover('<rect x="-10" y="-7" width="20" height="9" rx="3" fill="#22c55e"/>',[[.1,.5],[.95,.5],[.1,.5]],11);
+    }
     s+=mover('<rect x="-8" y="-6" width="9" height="6" fill="#facc15"/><rect x="3" y="-4" width="7" height="4" fill="#fb923c"/><circle cx="-5" r="2"/><circle cx="6" r="2"/>',[[.15,.4],[.85,.4],[.15,.4]],14)+crowd(.2,.34,.78,.34,5+l);
   }
   if(l>=4)s+=lamp(.02,.02,'#ffd23f')+lamp(.98,.02,'#ffd23f')+lamp(.02,.98,'#ffd23f')+lamp(.98,.98,'#ffd23f');
@@ -1000,6 +1080,21 @@ const dims=g=>g.rot?[GOLF[g.t].h,GOLF[g.t].w]:[GOLF[g.t].w,GOLF[g.t].h];
 const cells=g=>{const [w,h]=dims(g),a=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)a.push(g.i+y*13+x);return a};
 function covered(){const m={};golfList().forEach(g=>cells(g).forEach(c=>m[c]=g));return m}
 function rect(g){const [w,h]=dims(g),c=g.i%13,r=g.i/13|0,u=AT[c]-.5,v=AT[r]-.5;return{u,v,du:AT[Math.min(12,c+w-1)]+.5-u,dv:AT[Math.min(12,r+h-1)]+.5-v}}
+// The landing animation carries on where it was if the map is redrawn.
+let landing=null;
+function landed(g,art){
+  const ms=landing&&landing.t===g.t?Date.now()-landing.at:1e9;
+  return ms<2600?'<g class="'+(GOLF[g.t].tier==='wonder'?'ascend':'drop')+'" style="animation-delay:-'+ms+'ms">'+art+'</g>':art;
+}
+function celebrate(t){
+  const G=GOLF[t],wonder=G.tier==='wonder',box=document.createElement('div');box.id='wow';if(wonder)box.className='wonder';
+  let bits='';for(let i=0;i<(wonder?70:36);i++)bits+='<i style="left:'+Math.random()*100+'%;animation-delay:'+Math.random()*2+'s;--c:'+['#ffd23f','#ff5fd2','#22e3ff','#4ade80'][i%4]+'">'+(i%6?'':G.icon)+'</i>';
+  box.innerHTML=bits+'<div><small>'+(wonder?'WORLD WONDER COMPLETE':'MEGA LANDMARK COMPLETE')+'</small>'+picture(t,1)+'<h2>'+G.name+'</h2><p>'+pct(G.city)+' income for your whole city'+(G.gift?'<br><b>Reward: '+fmt(G.gift)+' coins</b>':'')+'</p><button class="go">See it in my city</button></div>';
+  document.body.appendChild(box);
+  box.querySelector('button').onclick=()=>{box.remove();landing={t,at:Date.now()};renderCity();
+    const g=golfList().find(x=>x.t===t),w=$('mapwrap');if(g){const q=rect(g),[x,y]=iso(q.u+q.du/2,q.v+q.dv/2);w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})}};
+  [0,450,900].forEach((ms,i)=>setTimeout(()=>tone(i<2?[523,659,784]:[784,988,1319,1568],'triangle',.13,.11,.5),ms));
+}
 function golfArt(g){
   if(GOLF[g.t].big)return megaArt(g);
   const q=rect(g),n=g.t==='champ'?4:g.t==='club'?2:1,k=g.t==='mini'?.75:1;
@@ -1055,7 +1150,9 @@ function spend(cost,change,msg){
 function place(){
   if(!placing)return;const {t,rot}=placing,why=problem(t,pick,rot);if(why)return toast(why);
   const n=district(),i=pick;placing=null;act({t:'place',district:n,cell:i,type:t,rot});
-  spend(GOLF[t].cost,()=>S.golf[n]=[...golfList(n),{t,i,rot,l:1,d:0}],GOLF[t].name+' opened');
+  const G=GOLF[t];if(G.tier)landing={t,at:Date.now()};
+  spend(G.cost,()=>{S.golf[n]=[...golfList(n),{t,i,rot,l:1,d:0}];if(G.gift&&!S.done.includes('a:'+t)){S.done.push('a:'+t);S.coins+=G.gift}},G.name+' opened');
+  if(G.tier)celebrate(t);
 }
 function upgradeGolf(g){
   const cost=upCost(g.t,g.l);if(g.l>=5||S.coins<cost)return;
@@ -1080,7 +1177,7 @@ function golfPanel(){
       ...GDECO.map(([name,need],i)=>{const lock=need>=0&&!S.cups[need];
         return mk(name+(lock?'<b>🔒 '+['Bronze','Silver','Gold'][need]+'</b>':''),(g.d||0)===i?'build on':'build',lock,()=>{g.d=i;act({t:'deco',district:district(),cell:g.i,d:i});save();renderCity()})})]));
   }else{
-    head.textContent=cat==='Golf'?'Golf and country club':cat==='Mega'?'Mega landmarks':cat;
+    head.textContent=cat==='Golf'?'Golf and country club':cat;
     panel.replaceChildren(head,...Object.entries(GOLF).filter(([t,G])=>catOf(G)===cat).map(([t,G])=>mk(G.name+'<br>'+G.w+'×'+G.h+'<b>'+(cityLevel().l<G.lv?'🔒 City Lv '+G.lv:'🪙 '+fmt(G.cost))+'</b>','build',cityLevel().l<G.lv,()=>{placing={t,rot:false};renderCity()})));
   }
 }
@@ -1178,10 +1275,10 @@ aquarium:()=>R(10,18,100,54,'#0369a1',8)+R(18,26,84,36,'#38bdf8',6)+[[36,38,'#fb
 stadium:()=>'<ellipse cx="60" cy="55" rx="56" ry="22" fill="#cbd5e1"/><ellipse cx="60" cy="50" rx="50" ry="18" fill="#ef4444"/><ellipse cx="60" cy="51" rx="38" ry="12" fill="#22c55e" stroke="#fff"/>'+Y('M60 39v24','#fff',1)+[8,32,88,112].map(x=>Y('M'+x+' 48V12','#94a3b8',3)+R(x-7,6,14,8,'#fef08a')).join(''),
 beacon:()=>R(44,62,32,10,'#334155')+Y('M52 62L56 18h8l4 44Z','#fff',1,'#0ea5e9')+O(60,14,9,'#a5f3fc')+[16,24,32].map(r=>O(60,14,r,'none','stroke="#22e3ff" opacity="'+(1-r/40)+'"')).join(''),
 pyramid:()=>Y('M16 72L60 8L60 76Z','#fde047',1,'#eab308')+Y('M104 72L60 8L60 76Z','#fde047',1,'#a16207')+[26,40,54].map(y=>'<ellipse cx="60" cy="'+y+'" rx="'+y*.7+'" ry="'+y*.12+'" fill="none" stroke="#22e3ff" stroke-width="2"/>').join('')};
-const BIG=['themepark','waterpark','busstation','trainstation','monorail','mall','stadium','range','club','champ','biztower','hotel','megamall','arena','convention','entdist','resort','airport'];
+const BIG=['grandhotel','megaairport','supermall','megastadium','finance','megaresort','skyline','cruiseport','expo','themepark','waterpark','busstation','trainstation','monorail','mall','stadium','range','club','champ','biztower','hotel','megamall','arena','convention','entdist','resort','airport'];
 function picture(t,l){
   if(!GOLF[t])return '<svg viewBox="0 0 120 80" role="img" aria-label="'+BUILDS[t].name+'">'+PREVIEW[t]()+'</svg>';
-  const g={t,i:0,l,d:0},q=rect(g),x=iso(q.u,q.v+q.dv)[0],y=iso(q.u,q.v)[1]-(GOLF[t].big?95:45);
+  const g={t,i:0,l,d:0},q=rect(g),x=iso(q.u,q.v+q.dv)[0],y=iso(q.u,q.v)[1]-(GOLF[t].tall||(GOLF[t].big?95:45));
   return '<svg viewBox="'+[x-6,y,iso(q.u+q.du,q.v)[0]-x+12,iso(q.u+q.du,q.v+q.dv)[1]-y+12].join(' ')+'" role="img" aria-label="'+GOLF[t].name+'">'+golfArt(g)+'</svg>';
 }
 // Same formula as economy(); "extra" is 1 when pricing a new copy.
@@ -1220,7 +1317,7 @@ function shopMenu(){
   const head=document.createElement('h3');head.textContent='Choose a building';
   panel.replaceChildren(head,grid(keys.map(t=>{
     const B=GOLF[t]||BUILDS[t],mine=[...e.every,...e.golf].filter(x=>x.t===t),lock=B.lv>lv,one=mine.length&&(t==='champ'||B.cat==='Landmarks'||mine.length>=(B.max||1e9)),poor=S.coins<B.cost;
-    return item(t,['<b>🪙 '+fmt(B.cost)+'</b> · '+size(t)+' plots',(B.big?'Base income <b>':'Income about <b>')+fmt(estimate(t,1,1)*e.all)+'/min</b>'+home(t,1)+boosts(t,1),
+    return item(t,['<b>🪙 '+fmt(B.cost)+'</b> · '+size(t)+' plots',(B.tier&&!mine.length?'City income <b>+'+fmt(gainNew(t))+'</b>/min<br>Own base <b>'+fmt(B.price*e.all)+'/min</b>':(B.big?'Base income <b>':'Income about <b>')+fmt(estimate(t,1,1)*e.all)+'/min</b>')+home(t,1)+boosts(t,1)+(B.tier?'<br>4 upgrades, up to level 5 · first <b>🪙 '+fmt(upCost(t,1))+'</b>'+(B.gift?'<br>Completion reward <b>🪙 '+fmt(B.gift)+'</b>':''):''),
       mine.length?'Owned '+mine.length+' · best level '+Math.max(...mine.map(x=>x.l)):'Not owned yet'],
       one?'Built':lock?'🔒 City Lv '+B.lv:poor?'Buy · need '+fmt(B.cost-S.coins):'Buy',!!one||lock||poor,
       GOLF[t]?()=>{placing={t,rot:false};renderCity()}:()=>construct(t));
@@ -1757,6 +1854,7 @@ setInterval(()=>{
 if(/[?&]celebrity/.test(location.search))setTimeout(()=>starPreview=Date.now()+60000,800);
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['Mega Landmarks and World Wonders','Nine huge new buildings, from a Grand Hotel Tower to the World Expo Centre. The old mega mall and airport are now Shopping Plaza and Regional Airport.'],
 ['Theme parks and public transport','Build a Theme Park or Water Park, and add buses, trains and a monorail that boost your whole city.'],
 ['Bigger city, bigger income','City level now multiplies income, up to ×12. New tourism system, richer landmarks and new milestone rewards.'],
 ['Celebrity visits','Rare stars stroll your streets with photographers. Spins and city income pay ×2 for 3 minutes, and crowds pack your arcades and shops.'],
