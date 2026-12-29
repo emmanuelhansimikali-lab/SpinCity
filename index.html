@@ -140,6 +140,8 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #lb input{display:block;width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#05061c;color:#fff;user-select:text;-webkit-user-select:text;box-sizing:border-box}#unSave{width:100%;margin-top:8px}
 #starBox{position:fixed;left:10px;right:10px;bottom:84px;max-width:420px;margin:auto;display:none;gap:12px;align-items:center;background:#171b55;border:2px solid #ffd23f;border-radius:20px;padding:12px;z-index:17;box-shadow:0 0 24px #ffd23f88}
 #starBox.on{display:flex}#starBox svg{width:84px;flex:none}#starBox small{color:#ffd23f;font-weight:900}#starBox b{display:block;font-size:20px}#starBox p{margin:4px 0 8px;font-size:13px}#starBox button{font-size:13px;padding:8px 14px}
+#starChip{position:fixed;left:50%;transform:translateX(-50%);top:max(6px,env(safe-area-inset-top));display:none;white-space:nowrap;background:#ffd23f;color:#05061c;font-weight:900;font-size:12px;border-radius:99px;padding:5px 12px;z-index:16;pointer-events:none;box-shadow:0 0 16px #ffd23f}
+#starChip.on{display:block}
 </style>
 <script>
 // The game has moved. Visitors to the old address are sent to the new one.
@@ -244,7 +246,7 @@ const MISSIONS=[
 {id:'streak',name:'Hit the zone 5 times in a row',goal:5,pay:80}];
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-const fresh=()=>({beach:false,coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
+const fresh=()=>({starDay:'',starUntil:0,starId:'',starRoll:0,beach:false,coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
 function load(){
   const s=fresh();
   try{
@@ -330,6 +332,15 @@ function render(){
   renderCity();
 }
 
+// Celebrity visits: spins and city income pay double while a star is in town.
+const STAR_MS=180000;
+const starOn=()=>Date.now()<S.starUntil;
+const starMult=()=>starOn()?2:1;
+function starRoll(){
+  const now=Date.now();if(S.starDay===today()||now-S.starRoll<55000)return false;
+  S.starRoll=now;if(Math.random()>=1/30)return false;
+  S.starDay=today();S.starUntil=now+STAR_MS;S.starId=['nova','rex','mari','pixel'][Math.random()*4|0];return true;
+}
 function reward(amount,from){
   S.coins+=amount;save();render();
   tone([988,1319],'sine',.11,.07,.3);toast('+'+amount+' coins');
@@ -642,7 +653,7 @@ function hud(){
 }
 $('collect').onclick=()=>{
   accrue();const n=Math.floor(S.bank);if(n<1)return;
-  act({t:'collect'});S.bank-=n;S.earned+=n;float('+'+n+' 🪙');reward(n,$('stats2'));tone([1319,1760,2093],'sine',.08,.06,.25);
+  act({t:'collect'});const got=n*starMult();S.bank-=n;S.earned+=got;float('+'+got+' 🪙');reward(got,$('stats2'));tone([1319,1760,2093],'sine',.08,.06,.25);
 };
 // Pedestrians walk along the nearest road to a business (or stroll if there is none).
 let folk=[],prev=0,wait=0;
@@ -1180,9 +1191,9 @@ function stop(){
   while(S.xp>=need()){S.xp-=need();S.level++;ups++}
   THEMES.forEach(t=>{if(t.need&&S.level>=t.need&&!has(t))S.owned.push(t.id)});
   const side=Math.sin(angle-zone)<0?'early':'late';
-  $('msg').innerHTML=name+(pay?' +'+pay:'')+'<small>'+(r<=.25?'Dead centre':'A little '+side)+' · +'+xp+' XP</small>';
+  $('msg').innerHTML=name+(pay?' +'+pay*starMult()+(starOn()?' (2×)':''):'')+'<small>'+(r<=.25?'Dead centre':'A little '+side)+' · +'+xp+' XP</small>';
   save();render();
-  if(pay)reward(pay,$('dial'));else tone([180,130],'sawtooth');
+  if(pay)reward(pay*starMult(),$('dial'));else tone([180,130],'sawtooth');
   if(ups){
     const t=THEMES.find(x=>x.need&&x.need>S.level-ups&&x.need<=S.level);
     toast('Level '+S.level+'!'+(t?' '+t.name+' unlocked':''));tone([523,659,784,1047]);
@@ -1596,31 +1607,45 @@ function starArt(c){
     [[-30,-22],[31,-18],[-27,22]].map(([x,y],i)=>'<path class="win" style="animation-delay:-'+i/2+'s" d="M'+x+' '+(y-7)+'l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#ffd23f"/>').join('');
 }
 const starBox=document.createElement('div');starBox.id='starBox';document.body.appendChild(starBox);
+const starChip=document.createElement('div');starChip.id='starChip';document.body.appendChild(starChip);
 const starMap=document.createElementNS('http://www.w3.org/2000/svg','g');starMap.id='star';starMap.style.pointerEvents='none';$('board').appendChild(starMap);
-let starT=0;
+let starShown=0,starPreview=0;
 const starSeen=()=>{try{return JSON.parse(localStorage.getItem('spinCity.stars'))||{}}catch(e){return{}}};
-function starLeave(){starBox.classList.remove('on');starMap.innerHTML='';clearTimeout(starT)}
-function starVisit(){
-  const seen=starSeen(),fresh_=STARS.filter(c=>!(seen.met||[]).includes(c.id)),from=fresh_.length?fresh_:STARS;
-  const c=from[Math.random()*from.length|0];
-  seen.day=today();seen.met=[...new Set([...(seen.met||[]),c.id])];
+// A small star strolls round the streets with photographers close behind.
+function starWalk(c){
+  const r=Math.min(ext(size()),ext(5))-.2,a=.2,path='M'+iso(a,a)+'L'+iso(r,a)+'L'+iso(r,r)+'L'+iso(a,r)+'Z',dur=36;
+  const walk=lag=>'<animateMotion dur="'+dur+'s" begin="-'+(dur-lag)+'s" repeatCount="indefinite" path="'+path+'"/>';
+  const bob='<animateTransform attributeName="transform" type="translate" values="0 0;0 -2;0 0" dur=".5s" repeatCount="indefinite"/>';
+  const snapper=(lag,i)=>'<g>'+walk(lag)+'<g>'+bob+'<path d="M-3 0v-6M3 0v-6" stroke="#334155" stroke-width="2.5"/><rect x="-5" y="-17" width="10" height="12" rx="3" fill="'+['#475569','#0e7490','#6d28d9'][i]+'"/><circle cy="-21" r="4" fill="#ffd7b0"/><rect x="2" y="-21" width="9" height="6" rx="1" fill="#0f172a" stroke="#cbd5e1"/>'+
+    '<path d="M12-28l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.6;.66;.74;1" dur="'+(1.3+i*.35)+'s" repeatCount="indefinite"/></path></g></g>';
+  starMap.innerHTML=[1.4,2.8,4.2].map((l,i)=>snapper(dur-l,i)).join('')+
+    '<g>'+walk(0)+'<g>'+bob+'<ellipse cy="1" rx="11" ry="5" fill="none" stroke="#ffd23f" stroke-width="1.5"/><g transform="translate(0 -23) scale(.38)">'+starArt(c)+'</g><text y="-44" font-size="10" fill="#ffd23f" stroke="#05061c" stroke-width="3" paint-order="stroke" text-anchor="middle">'+c.name+'</text></g></g>';
+}
+function starShow(c,bonus){
+  const seen=starSeen();seen.met=[...new Set([...(seen.met||[]),c.id])];
   try{localStorage.setItem('spinCity.stars',JSON.stringify(seen))}catch(e){}
-  const mid=Math.min(ext(size())/2,5),[x,y]=iso(mid,mid);
-  starMap.innerHTML='<g transform="translate('+x+' '+(y-40)+')">'+starArt(c)+'<rect x="-52" y="66" width="104" height="20" rx="10" fill="#05061c" stroke="#ffd23f"/><text y="80" font-size="12" fill="#ffd23f" text-anchor="middle">'+c.name+'</text></g>';
-  starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b><p>'+c.job+' is in your city. Met '+seen.met.length+' of '+STARS.length+'.</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
+  starWalk(c);
+  starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b><p>'+c.job+'. '+(bonus?'Spins and city income pay double for 3 minutes!':'Preview only: no double coins.')+'</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
   starBox.classList.add('on');
   $('starOk').onclick=()=>starBox.classList.remove('on');
-  $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap');w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})};
+  $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap'),[x,y]=iso(2.6,2.6);w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})};
   tone([523,784,1047,1319],'sine',.14,.12,.4);
-  clearTimeout(starT);starT=setTimeout(starLeave,90000);
 }
-// Checked once a minute while you play: a 1 in 30 chance, and never more than one a day.
+// Runs every second: starts, counts down and ends a visit, including after reopening the game.
 setInterval(()=>{
-  if(document.hidden||starSeen().day===today()||cup||S.tut.state==='active'||document.querySelector('#modal.on,#acctBox.on,#lb.on,#welcome.on'))return;
-  if(Math.random()<1/30)starVisit();
+  const left=Math.max(S.starUntil,starPreview)-Date.now(),bonus=starOn();
+  if(left<=0){if(starShown){starShown=0;starMap.innerHTML='';starBox.classList.remove('on');starChip.classList.remove('on')}return}
+  const id=bonus?S.starId:'nova',c=STARS.find(x=>x.id===id)||STARS[0],key=bonus?S.starUntil:starPreview;
+  if(starShown!==key){starShown=key;starShow(c,bonus)}
+  starChip.textContent=(bonus?'2× coins · ':'Preview · ')+c.name+' · '+Math.floor(left/60000)+':'+String(Math.floor(left/1000)%60).padStart(2,'0');
+  starChip.classList.add('on');
+},1000);
+// The server decides visits for signed-in players, so double coins cannot be faked.
+setInterval(()=>{
+  if(document.hidden||S.starDay===today()||cup||S.tut.state==='active'||document.querySelector('#modal.on,#acctBox.on,#welcome.on'))return;
+  if(online&&mine())act({t:'starcheck'});else if(starRoll())save();
 },60000);
-// Adding ?celebrity to the address shows a visit straight away.
-if(/[?&]celebrity/.test(location.search))setTimeout(starVisit,1200);
+if(/[?&]celebrity/.test(location.search))setTimeout(()=>starPreview=Date.now()+60000,800);
 </script>
 </body>
 </html>
