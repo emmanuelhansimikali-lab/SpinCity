@@ -138,6 +138,8 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #lb li.me{border-color:var(--c);box-shadow:0 0 14px #22e3ff77}
 #lb li.top{border-color:#ffd23f;background:linear-gradient(90deg,#ffd23f33,var(--panel));box-shadow:0 0 14px #ffd23f55}#lb li.t1{border-width:2px;box-shadow:0 0 22px #ffd23f99}#lb li.top span:first-child{color:#ffd23f}
 #lb input{display:block;width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#05061c;color:#fff;user-select:text;-webkit-user-select:text;box-sizing:border-box}#unSave{width:100%;margin-top:8px}
+#starBox{position:fixed;left:10px;right:10px;bottom:84px;max-width:420px;margin:auto;display:none;gap:12px;align-items:center;background:#171b55;border:2px solid #ffd23f;border-radius:20px;padding:12px;z-index:17;box-shadow:0 0 24px #ffd23f88}
+#starBox.on{display:flex}#starBox svg{width:84px;flex:none}#starBox small{color:#ffd23f;font-weight:900}#starBox b{display:block;font-size:20px}#starBox p{margin:4px 0 8px;font-size:13px}#starBox button{font-size:13px;padding:8px 14px}
 </style>
 <script>
 // The game has moved. Visitors to the old address are sent to the new one.
@@ -1577,6 +1579,48 @@ async function lbLoad(){
   }catch(e){if(seq!==lbSeq)return;$('lbLive').className='';$('lbLive').lastChild.textContent='Offline · trying again'}
 }
 lbBtn.onclick=()=>{lbShell();board.classList.add('on');lbPage=0;lbLoad();clearInterval(lbTimer);lbTimer=setInterval(()=>{if(!document.hidden)lbLoad()},8000);tone([440,660])};
+// ===== Rare celebrity visits (made-up stars, just for fun) =====
+const STARS=[
+{id:'nova',name:'Nova Starr',job:'Pop superstar',hair:'#ff5fd2',top:'#7c3aed',extra:'mic'},
+{id:'rex',name:'Rex Blaze',job:'Action movie hero',hair:'#1f2937',top:'#b91c1c',extra:'shades'},
+{id:'mari',name:'Chef Marigold',job:'Famous TV chef',hair:'#f59e0b',top:'#f8fafc',extra:'hat'},
+{id:'pixel',name:'DJ Pixel',job:'World-famous DJ',hair:'#22e3ff',top:'#111827',extra:'phones'}];
+function starArt(c){
+  return '<path d="M-20 44Q-20 8 0 8Q20 8 20 44Z" fill="'+c.top+'" stroke="#ffd23f" stroke-width="2"/><path d="M-9 44v16M9 44v16" stroke="#334155" stroke-width="7" stroke-linecap="round"/>'+
+    '<circle cy="-8" r="17" fill="#ffd7b0"/><path d="M-18-6Q-21-31 0-29Q21-31 18-6Q12-20 0-18Q-12-20-18-6Z" fill="'+c.hair+'"/>'+
+    (c.extra==='shades'||c.extra==='phones'?'<path d="M-13-10h11v7h-11ZM2-10h11v7H2ZM-2-8h4" fill="#0f172a" stroke="#0f172a" stroke-width="2"/>':'<circle cx="-6" cy="-8" r="2.4" fill="#0f172a"/><circle cx="6" cy="-8" r="2.4" fill="#0f172a"/>')+
+    '<path d="M-6 1Q0 7 6 1" stroke="#9f1239" stroke-width="2.5" fill="none" stroke-linecap="round"/>'+
+    (c.extra==='hat'?'<path d="M-13-25v-12q-9-3-3-11q6-7 11 0q5-9 11-1q8-6 10 3q2 8-6 9v12Z" fill="#fff" stroke="#cbd5e1"/>':'')+
+    (c.extra==='phones'?'<path d="M-19-8Q-19-33 0-33Q19-33 19-8" stroke="#ffd23f" stroke-width="4" fill="none"/><rect x="-23" y="-13" width="8" height="14" rx="3" fill="#ff5fd2"/><rect x="15" y="-13" width="8" height="14" rx="3" fill="#ff5fd2"/>':'')+
+    (c.extra==='mic'?'<path d="M16 24L25 8" stroke="#cbd5e1" stroke-width="4"/><circle cx="26" cy="6" r="5" fill="#ffd23f"/>':'')+
+    [[-30,-22],[31,-18],[-27,22]].map(([x,y],i)=>'<path class="win" style="animation-delay:-'+i/2+'s" d="M'+x+' '+(y-7)+'l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#ffd23f"/>').join('');
+}
+const starBox=document.createElement('div');starBox.id='starBox';document.body.appendChild(starBox);
+const starMap=document.createElementNS('http://www.w3.org/2000/svg','g');starMap.id='star';starMap.style.pointerEvents='none';$('board').appendChild(starMap);
+let starT=0;
+const starSeen=()=>{try{return JSON.parse(localStorage.getItem('spinCity.stars'))||{}}catch(e){return{}}};
+function starLeave(){starBox.classList.remove('on');starMap.innerHTML='';clearTimeout(starT)}
+function starVisit(){
+  const seen=starSeen(),fresh_=STARS.filter(c=>!(seen.met||[]).includes(c.id)),from=fresh_.length?fresh_:STARS;
+  const c=from[Math.random()*from.length|0];
+  seen.day=today();seen.met=[...new Set([...(seen.met||[]),c.id])];
+  try{localStorage.setItem('spinCity.stars',JSON.stringify(seen))}catch(e){}
+  const mid=Math.min(ext(size())/2,5),[x,y]=iso(mid,mid);
+  starMap.innerHTML='<g transform="translate('+x+' '+(y-40)+')">'+starArt(c)+'<rect x="-52" y="66" width="104" height="20" rx="10" fill="#05061c" stroke="#ffd23f"/><text y="80" font-size="12" fill="#ffd23f" text-anchor="middle">'+c.name+'</text></g>';
+  starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b><p>'+c.job+' is in your city. Met '+seen.met.length+' of '+STARS.length+'.</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
+  starBox.classList.add('on');
+  $('starOk').onclick=()=>starBox.classList.remove('on');
+  $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap');w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})};
+  tone([523,784,1047,1319],'sine',.14,.12,.4);
+  clearTimeout(starT);starT=setTimeout(starLeave,90000);
+}
+// Checked once a minute while you play: a 1 in 30 chance, and never more than one a day.
+setInterval(()=>{
+  if(document.hidden||starSeen().day===today()||cup||S.tut.state==='active'||document.querySelector('#modal.on,#acctBox.on,#lb.on,#welcome.on'))return;
+  if(Math.random()<1/30)starVisit();
+},60000);
+// Adding ?celebrity to the address shows a visit straight away.
+if(/[?&]celebrity/.test(location.search))setTimeout(starVisit,1200);
 </script>
 </body>
 </html>
