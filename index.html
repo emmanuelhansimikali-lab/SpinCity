@@ -206,7 +206,7 @@ if(location.hostname.endsWith('github.io')){
 <p class="hint" id="complete"></p>
 <div id="mapwrap"><svg id="board" viewBox="0 0 1090 645" aria-label="Your city"><g id="ground"></g><g id="cars"></g><g id="builds"></g><g id="folk" style="pointer-events:none"></g><g id="tags" style="pointer-events:none"></g></svg></div>
 <button id="beachBtn" class="go" style="width:100%;margin-top:8px"></button>
-<p class="hint">Swipe the map to explore.</p>
+<p class="hint">Swipe to move around. Pinch or tap + and − to zoom.</p>
 <button id="daynight"></button>
 <div class="chips" id="cats"></div>
 <div id="panel"></div>
@@ -591,7 +591,7 @@ function renderCity(){
   popped=-1;
   if(placing)$('builds').innerHTML+=preview();
   if(grew){S.seen=N;save();toast('New land unlocked: '+N+'×'+N)}
-  const w=$('mapwrap');if(!centred&&w.clientWidth){w.scrollLeft=(1090-w.clientWidth)/2;centred=true}
+  const w=$('mapwrap');if(!centred&&w.clientWidth){w.scrollLeft=(w.scrollWidth-w.clientWidth)/2;centred=true}
   $('cats').replaceChildren(...[...new Set(Object.values(BUILDS).map(B=>B.cat)),'Golf','City Landmarks','Theme Parks','Transport','Mega Landmarks','World Wonders'].map(c=>mk(c,c===cat?'on':'',false,()=>{cat=c;renderCity()})));
   $('cats').style.display=b?'none':'';
   const head=document.createElement('h3');
@@ -1092,7 +1092,7 @@ function celebrate(t){
   box.innerHTML=bits+'<div><small>'+(wonder?'WORLD WONDER COMPLETE':'MEGA LANDMARK COMPLETE')+'</small>'+picture(t,1)+'<h2>'+G.name+'</h2><p>'+pct(G.city)+' income for your whole city'+(G.gift?'<br><b>Reward: '+fmt(G.gift)+' coins</b>':'')+'</p><button class="go">See it in my city</button></div>';
   document.body.appendChild(box);
   box.querySelector('button').onclick=()=>{box.remove();landing={t,at:Date.now()};renderCity();
-    const g=golfList().find(x=>x.t===t),w=$('mapwrap');if(g){const q=rect(g),[x,y]=iso(q.u+q.du/2,q.v+q.dv/2);w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})}};
+    const g=golfList().find(x=>x.t===t),w=$('mapwrap');if(g){const q=rect(g),[x,y]=iso(q.u+q.du/2,q.v+q.dv/2);const k=$('board').getBoundingClientRect().width/1090;w.scrollLeft=x*k-w.clientWidth/2;w.scrollTop=y*k-w.clientHeight/2;w.scrollIntoView({block:'center'})}};
   [0,450,900].forEach((ms,i)=>setTimeout(()=>tone(i<2?[523,659,784]:[784,988,1319,1568],'triangle',.13,.11,.5),ms));
 }
 function golfArt(g){
@@ -1833,7 +1833,7 @@ function starShow(c,bonus){
   starBox.innerHTML='<svg viewBox="-40 -52 80 116" aria-hidden="true">'+starArt(c)+'</svg><div><small>A CELEBRITY IS VISITING!</small><b>'+c.name+'</b>'+(bonus?'<div class="x2">×2 COINS</div>':'')+'<p>'+c.job+'. '+(bonus?'Spins and city income pay double for 3 minutes!':'Preview only: no double coins.')+'</p><button class="go" id="starSee">See them</button> <button id="starOk">Wave</button></div>';
   starBox.classList.add('on');
   $('starOk').onclick=()=>starBox.classList.remove('on');
-  $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap'),[x,y]=iso(2.6,2.6);w.scrollLeft=x-w.clientWidth/2;w.scrollTop=y-w.clientHeight/2;w.scrollIntoView({block:'center'})};
+  $('starSee').onclick=()=>{starBox.classList.remove('on');openTab('city');const w=$('mapwrap'),[x,y]=iso(2.6,2.6);const k=$('board').getBoundingClientRect().width/1090;w.scrollLeft=x*k-w.clientWidth/2;w.scrollTop=y*k-w.clientHeight/2;w.scrollIntoView({block:'center'})};
   tone([523,784,1047,1319],'sine',.14,.12,.4);
 }
 // Runs every second: starts, counts down and ends a visit, including after reopening the game.
@@ -1852,8 +1852,51 @@ setInterval(()=>{
   if(online&&mine())act({t:'starcheck'});else if(starRoll())save();
 },60000);
 if(/[?&]celebrity/.test(location.search))setTimeout(()=>starPreview=Date.now()+60000,800);
+// ===== Map zoom. A view setting for this device only: it is not part of the save. =====
+(()=>{
+const wrap=$('mapwrap'),svg=$('board'),frame=document.createElement('div'),bar=document.createElement('div');
+frame.id='mapbox';bar.id='zoombar';wrap.before(frame);frame.append(wrap,bar);
+const css=document.createElement('style');
+css.textContent='#mapbox{position:relative}#mapwrap{display:flex;touch-action:pan-x pan-y}#mapwrap>#board{flex:none;margin:auto}'+
+  '#zoombar{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}#zoombar button{min-width:44px;min-height:44px;padding:4px 8px;font-size:13px;font-weight:900;background:#10133ce8}#zoombar .big{font-size:24px}'+
+  '#mapbox.full{position:fixed;inset:0;z-index:25;background:#0b0d2a;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}#mapbox.full #mapwrap{height:100%;border:0;border-radius:0}#mapbox.full #zoombar{top:calc(8px + env(safe-area-inset-top))}';
+document.head.appendChild(css);
+let zoom=.65;
+try{zoom=+localStorage.getItem('spinCity.zoom')||zoom}catch(e){}
+const fit=()=>Math.min(1,(wrap.clientWidth||390)/1090);
+// fx, fy is the point on screen that should stay still while zooming.
+function setZoom(z,fx=wrap.clientWidth/2,fy=wrap.clientHeight/2){
+  const old=svg.getBoundingClientRect(),box=wrap.getBoundingClientRect(),k=old.width?(box.left+fx-old.left)/old.width:.5,j=old.height?(box.top+fy-old.top)/old.height:.5;
+  zoom=Math.max(fit(),Math.min(1.6,z));
+  svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
+  wrap.scrollLeft=k*1090*zoom-fx;wrap.scrollTop=j*645*zoom-fy;
+  try{localStorage.setItem('spinCity.zoom',zoom)}catch(e){}
+}
+const button=(label,name,cls,fn)=>{const b=mk(label,cls,false,fn);b.setAttribute('aria-label',name);bar.appendChild(b);return b};
+button('+','Zoom in','big',()=>setZoom(zoom*1.3));
+button('−','Zoom out','big',()=>setZoom(zoom/1.3));
+button('Whole<br>city','Show the whole city','',()=>setZoom(fit()));
+const fullBtn=button('Full<br>screen','Full screen map','',()=>full(!frame.classList.contains('full')));
+function full(on){
+  frame.classList.toggle('full',on);fullBtn.innerHTML=on?'Close':'Full<br>screen';
+  setZoom(on?Math.max(zoom,.6):zoom);
+  if(on){wrap.scrollLeft=(wrap.scrollWidth-wrap.clientWidth)/2;wrap.scrollTop=(wrap.scrollHeight-wrap.clientHeight)/2}
+}
+// Tapping a plot in full screen goes back to its building card.
+svg.addEventListener('click',e=>{if(frame.classList.contains('full')&&e.target.closest('[data-i]'))full(false)});
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>full(false)));
+let pinch=null;
+const span=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+wrap.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch={d:span(e.touches),z:zoom}},{passive:true});
+wrap.addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;e.preventDefault();const t=e.touches,r=wrap.getBoundingClientRect();
+  setZoom(pinch.z*span(t)/pinch.d,(t[0].clientX+t[1].clientX)/2-r.left,(t[0].clientY+t[1].clientY)/2-r.top)},{passive:false});
+['touchend','touchcancel'].forEach(n=>wrap.addEventListener(n,e=>{if(e.touches.length<2)pinch=null},{passive:true}));
+svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
+})();
+
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['Zoom your city','Pinch the map or use + and −. Tap Whole city to see everything, or Full screen for a bigger view.'],
 ['Mega Landmarks and World Wonders','Nine huge new buildings, from a Grand Hotel Tower to the World Expo Centre. The old mega mall and airport are now Shopping Plaza and Regional Airport.'],
 ['Theme parks and public transport','Build a Theme Park or Water Park, and add buses, trains and a monorail that boost your whole city.'],
 ['Bigger city, bigger income','City level now multiplies income, up to ×12. New tourism system, richer landmarks and new milestone rewards.'],
