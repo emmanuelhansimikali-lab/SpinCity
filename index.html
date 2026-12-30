@@ -94,6 +94,7 @@ nav button{font-size:12px}
 #wow i:not(:empty){background:none;width:auto;height:auto}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){.drop,.ascend,#wow i{animation:none}}
+.dsky{opacity:0;transition:opacity 3s}.nsky{transition:opacity 3s}.day .dsky{opacity:1}.day .nsky{opacity:0}
 @keyframes land{from{opacity:0;transform:translateY(-60px);filter:brightness(3)}}
 @media(prefers-reduced-motion:reduce){.unlock{animation:none}}
 .ico{width:1.2em;height:1.2em;vertical-align:-.25em}
@@ -537,6 +538,95 @@ function claim(g){
   if(n<goal||list.includes(id))return;
   accrue();list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
 }
+// Scenery around the map. Each district has its own world, and the skyline grows from village to modern city.
+let sceneKey='',sceneSvg='';
+function scenery(n,level){
+  const stage=Math.min(4,(level>=35?4:level>=20?3:level>=10?2:level>=5?1:0)+Math.floor(n/3));
+  const key=n+'|'+stage+'|'+!!S.beach;if(key===sceneKey)return sceneSvg;sceneKey=key;
+  const T=[
+    {night:['#0d0a38','#5b1e7a'],day:['#4f9fe8','#cdeaff'],b:['#3b2f8f','#5b3bb0','#233a8c','#7a2f8f'],win:'#ffd76a',land:'#241a52'},
+    {night:['#1b1452','#ff7a59'],day:['#38bdf8','#fef3c7'],b:['#0e7490','#db2777','#f59e0b','#155e75'],win:'#fff3b0',land:'#d9a866'},
+    {night:['#17255c','#8fb6ff'],day:['#60a5fa','#f0f9ff'],b:['#e2e8f0','#bfdbfe','#c7d2fe','#93c5fd'],win:'#38bdf8',land:'#e8f1ff'},
+    {night:['#20063b','#8b1c82'],day:['#7c6cf0','#fbcfe8'],b:['#6d28d9','#be185d','#0369a1','#a21caf'],win:'#22e3ff',land:'#2a0e45'},
+    {night:['#000208','#141a35'],day:['#1e293b','#64748b'],b:['#64748b','#94a3b8','#475569','#cbd5e1'],win:'#7dd3fc',land:'#3f4457'},
+    {night:['#04213f','#1d7f9c'],day:['#67d5f5','#ecfeff'],b:['#0891b2','#6366f1','#0d9488','#818cf8'],win:'#e0fbff',land:'#0f4c66'},
+    {night:['#031f1a','#1f6f4a'],day:['#5cc8e8','#dcfce7'],b:['#e2e8f0','#0f766e','#a7f3d0','#115e59'],win:'#fde68a',land:'#14532d'}][n]||{};
+  let seed=n*97+13;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,between=(a,b)=>a+rnd()*(b-a),of=a=>a[rnd()*a.length|0];
+  const back=x=>90+Math.abs(x-545)*.5,front=x=>628-Math.abs(x-545)*.5;
+  const R=(x,y,w,h,f,x2='')=>'<rect x="'+x.toFixed(0)+'" y="'+y.toFixed(0)+'" width="'+w.toFixed(0)+'" height="'+h.toFixed(0)+'" fill="'+f+'" '+x2+'/>';
+  const E=(x,y,rx,ry,f,x2='')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+f+'" '+x2+'/>';
+  const D=(d,f,x2='')=>'<path d="'+d+'" fill="'+f+'" '+x2+'/>';
+  const drift=(shape,x1,x2,y,dur,begin)=>'<g>'+shape+'<animateTransform attributeName="transform" type="translate" from="'+x1+' '+y+'" to="'+x2+' '+y+'" dur="'+dur+'s" begin="-'+begin+'s" repeatCount="indefinite"/></g>';
+  const bob=(shape,x,y,dy,dur)=>'<g>'+shape+'<animateTransform attributeName="transform" type="translate" values="'+x+' '+y+';'+x+' '+(y+dy)+';'+x+' '+y+'" dur="'+dur+'s" repeatCount="indefinite"/></g>';
+  const stars=c=>{let h='';for(let i=0;i<c;i++){const x=between(5,1085),y=between(4,Math.max(6,back(x)-20));h+='<circle cx="'+x.toFixed(0)+'" cy="'+y.toFixed(0)+'" r="'+between(.6,1.8).toFixed(1)+'" fill="#fff"/>'}return '<g class="nsky">'+h+'</g>'};
+  const cloud=c=>E(0,0,38,13,c)+E(-14,-8,18,13,c)+E(12,-11,22,16,c);
+  const hills=(c,top,step,op)=>{let d='M0 '+back(0);for(let x=0;x<=1090;x+=step)d+='L'+x+' '+Math.max(6,back(x)-between(top*.4,top))+'L'+(x+step/2)+' '+Math.max(10,back(x+step/2)-between(8,top*.35));return D(d+'L1090 '+back(1090)+'L545 90Z',c,'opacity="'+op+'"')};
+  const tree=(x,y,k,c)=>R(x-1.5*k,y-8*k,3*k,8*k,'#7c4a1e')+E(x,y-14*k,8*k,9*k,c)+E(x-3*k,y-17*k,3*k,3*k,'#ffffff44');
+  const pine=(x,y,k)=>D('M'+(x-9*k)+' '+y+'L'+x+' '+(y-26*k)+'L'+(x+9*k)+' '+y+'Z','#166534');
+  const palm=(x,y,k)=>D('M'+x+' '+y+'q'+5*k+' '+-14*k+' 0 '+-28*k,'none','stroke="#a16207" stroke-width="'+3*k+'"')+D('M'+x+' '+(y-28*k)+'q'+-14*k+' '+-9*k+' '+-21*k+' '+4*k+'M'+x+' '+(y-28*k)+'q'+2*k+' '+-16*k+' '+18*k+' '+-6*k+'M'+x+' '+(y-28*k)+'q'+14*k+' '+-6*k+' '+17*k+' '+9*k+'M'+x+' '+(y-28*k)+'q'+-6*k+' '+-16*k+' '+-19*k+' '+-9*k,'none','stroke="#22c55e" stroke-width="'+3.5*k+'"');
+  const house=(x,y,c)=>R(x-11,y-14,22,14,c)+D('M'+(x-14)+' '+(y-14)+'L'+x+' '+(y-27)+'L'+(x+14)+' '+(y-14)+'Z','#b45309')+R(x-7,y-10,5,5,T.win)+R(x+3,y-10,5,5,T.win);
+  // One tower: two shaded faces, lit windows and a roof that depends on how modern the city is.
+  const tower=(x,base,w,h,c)=>{
+    const top=base-h;let o=R(x-w/2,top,w,h,c)+R(x+w*.14,top,w*.36,h,'#00000044');
+    let wins='';for(let wx=x-w/2+4;wx<x+w/2-3;wx+=7)wins+='M'+wx.toFixed(0)+' '+(top+5).toFixed(0)+'V'+base.toFixed(0);
+    o+=D(wins,'none','stroke="'+T.win+'" stroke-width="3" stroke-dasharray="4 '+(rnd()<.5?5:8)+'" opacity=".8"');
+    const roof=rnd();
+    if(stage>=2&&roof<.3)o+=D('M'+x+' '+top+'v'+-between(10,24),'none','stroke="#fff" stroke-width="1.5"')+E(x,top-24,2,2,'#ef4444','class="win"');
+    else if(stage>=3&&roof<.55)o+=D('M'+(x-w/2)+' '+top+'Q'+x+' '+(top-w*.8)+' '+(x+w/2)+' '+top+'Z',c,'stroke="#fff" stroke-width="1"');
+    else if(n===6)o+=E(x-w*.2,top,w*.35,6,'#22c55e')+E(x+w*.2,top-2,w*.3,7,'#16a34a');
+    else if(stage>=3&&roof<.75)o+=D('M'+(x-w/2)+' '+top+'L'+(x+w/2)+' '+(top-w*.6)+'V'+top+'Z',c,'stroke="#fff6"');
+    if(stage>=2&&h>50&&rnd()<.22)o+=R(x-w/2-2,top+between(10,h*.5),w+4,9,of(['#ff5fd2','#22e3ff','#ffd23f','#a3e635']),'class="win"');
+    return o;
+  };
+  const GAPS=[[],[[140,300]],[],[[80,265]],[[115,255],[815,935]],[[190,330],[790,930]],[[165,300],[800,935]]][n]||[];
+  const skyline=(tall,op,gap,offset)=>{let o='';for(let x=14+offset;x<1085;x+=between(gap*.8,gap*1.25)){const base=back(x)+6,h=Math.min(base-10,tall*between(.45,1)),w=between(gap*.6,gap*.9);
+    if(GAPS.some(([a,b])=>x>a&&x<b))continue;
+    if(stage===0){if(!offset)o+=rnd()<.5?house(x,base-4,of(T.b)):(n===1?palm(x,base-2,1):n===5||n===4?pine(x,base-2,1):tree(x,base-2,1.3,'#22c55e'))}
+    else o+=tower(x,base,w,h,of(T.b))}return '<g opacity="'+op+'">'+o+'</g>'};
+
+  let h='<defs>'+['night','day'].map(m=>'<linearGradient id="sk-'+m+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+T[m][0]+'"/><stop offset="1" stop-color="'+T[m][1]+'"/></linearGradient>').join('')+'</defs>'+
+    R(0,0,1090,645,'url(#sk-night)','class="nsky"')+R(0,0,1090,645,'url(#sk-day)','class="dsky"');
+  // Sky and far horizon
+  if(n===0)h+=stars(60)+E(925,62,26,26,'#fdf4c4')+E(915,56,22,22,T.night[0],'class="nsky"');
+  if(n===1)h+=E(215,130,54,54,'#ffd166')+D('M0 '+back(0)+'V150H1090V'+back(1090)+'L545 90Z','#1577a8')+D('M20 172h70M140 158h50M860 165h80M960 190h60M70 215h60','none','stroke="#bae6fd" stroke-width="3" class="win"')+drift(D('M-16 0h32l-6 8h-20ZM0 0v-30l18 24Z','#fff'),-60,1150,165,70,20);
+  if(n===2)h+=[0,1,2,3,4].map(i=>drift(cloud('#ffffffcc'),-90,1180,28+i*34%110,55+i*13,i*21)).join('')+[[150,70,'#f43f5e'],[900,95,'#f59e0b'],[780,34,'#8b5cf6']].map(([x,y,c],i)=>bob(E(0,0,20,24,c)+D('M-8 20L-4 38M8 20L4 38','none','stroke="#fff"')+R(-6,36,12,9,'#92400e')+D('M0-24V24','none','stroke="#fff8" stroke-width="3"'),x,y,14,6+i)).join('');
+  if(n===3)h+=stars(30)+[180,400,700,930].map((x,i)=>D('M'+x+' '+back(x)+'l-30-260h60Z',['#ff5fd233','#22e3ff33','#ffd23f33','#a3e63533'][i],'class="win"')).join('')+(()=>{const x=170,y=110;return '<g><circle cx="'+x+'" cy="'+y+'" r="78" fill="none" stroke="#f0abfc" stroke-width="5"/>'+[0,30,60,90,120,150].map(a=>D('M'+x+' '+(y-78)+'v156','none','stroke="#22e3ff" transform="rotate('+a+' '+x+' '+y+')"')).join('')+[0,60,120,180,240,300].map((a,i)=>E(x+Math.cos(a*Math.PI/180)*78,y+Math.sin(a*Math.PI/180)*78,8,8,['#ffd23f','#ff5fd2','#4ade80'][i%3])).join('')+'<animateTransform attributeName="transform" type="rotate" from="0 '+x+' '+y+'" to="360 '+x+' '+y+'" dur="30s" repeatCount="indefinite"/></g>'})();
+  if(n===4)h+=stars(150)+E(180,88,48,48,'#2563eb')+D('M150 66q22-10 30 8t30 8q-4 24-24 30q-6-22-20-22t-16-24Z','#22c55e')+E(905,66,20,20,'#cbd5e1')+E(905,66,36,9,'none','stroke="#fbbf24" stroke-width="3"')+hills('#565b72',90,120,.9);
+  if(n===5)h+=stars(40)+[['#5eead4',40],['#a78bfa',70],['#f0abfc',100]].map(([c,y],i)=>D('M0 '+y+'q140-50 280-8t280-6t290 2t240-20','none','stroke="'+c+'" stroke-width="14" opacity=".35" class="win" style="animation-delay:-'+i+'s"')).join('')+hills('#3b7ea1',150,190,.85);
+  if(n===6)h+=hills('#2f7d57',170,230,.75)+hills('#1c6040',105,150,.95)+[0,1,2].map(i=>drift(D('M-9 0q5-7 9 0q4-7 9 0','none','stroke="#fff" stroke-width="2"'),-30,1130,34+i*22,26+i*7,i*9)).join('');
+  // The city behind your city
+  const tall=[0,60,95,135,175][stage];
+  if(stage>=2)h+=skyline(tall*1.2,.45,34,17);
+  h+=skyline(tall,1,[44,50,46,44,38][stage],0);
+  if(n===4)h+=[[190,1.3],[860,1.5]].map(([x,k])=>E(x,back(x)-4,44*k,32*k,'#7dd3fc55','stroke="#e0f2fe" stroke-width="2"')+R(x-8,back(x)-22*k,16,18*k,'#e2e8f0')).join('')+'<g>'+D('M-8 0v-34q8-18 16 0v34Z','#f8fafc')+D('M-8-6l-10 14h10ZM8-6l10 14h-10Z','#ef4444')+E(0,12,5,11,'#fb923c','class="win"')+'<animateTransform attributeName="transform" type="translate" values="905 250;905 -80" dur="11s" repeatCount="indefinite"/></g>';
+  if(n===5)h+=[215,265,300,820,870,910].map((x,i)=>{const y=back(x)+4,k=[1,1.35,.8][i%3];return D('M'+(x-22*k)+' '+y+'L'+(x-8*k)+' '+(y-90*k)+'L'+x+' '+(y-118*k)+'L'+(x+10*k)+' '+(y-84*k)+'L'+(x+22*k)+' '+y+'Z',['#67e8f9','#c4b5fd'][i%2],'stroke="#fff" stroke-width="2" opacity=".9"')+D('M'+x+' '+(y-118*k)+'V'+y,'none','stroke="#fff" stroke-width="3" class="win"')}).join('');
+  if(n===6){const fall=x=>{const y=back(x),top=Math.max(8,y-135);return D('M'+(x-48)+' '+y+'L'+(x-20)+' '+top+'h40L'+(x+48)+' '+y+'Z','#2f7d57')+D('M'+x+' '+top+'Q'+(x+12)+' '+(top+60)+' '+(x+4)+' '+y,'none','stroke="#bae6fd" stroke-width="18"')+D('M'+x+' '+top+'Q'+(x+12)+' '+(top+60)+' '+(x+4)+' '+y,'none','stroke="#fff" stroke-width="5" stroke-dasharray="10 8" class="win"')+[-44,-28,30,46].map(d=>tree(x+d,back(x+d)+2,1.5,'#22c55e')).join('')};h+=fall(232)+fall(868)}
+  if(stage>=3)h+=D('M0 '+(back(0)-14)+'L545 76L1090 '+(back(1090)-14),'none','stroke="#1f2440" stroke-width="12"')+D('M0 '+(back(0)-14)+'L545 76L1090 '+(back(1090)-14),'none','stroke="#ffd23f" stroke-width="2" stroke-dasharray="10 12"')+
+    [['#ff5fd2',0],['#22e3ff',5],['#fff',9]].map(([c,b])=>'<g>'+R(-8,-9,16,8,c)+'<animateMotion dur="14s" begin="-'+b+'s" repeatCount="indefinite" path="M0 '+(back(0)-14)+'L545 76L1090 '+(back(1090)-14)+'"/></g>').join('');
+  if(stage>=4)h+=drift(E(0,0,44,16,'#f8fafc')+D('M-40 0l-16-12v24Z','#f43f5e')+R(-12,14,24,7,'#475569')+'<text y="5" font-size="11" font-weight="900" text-anchor="middle" fill="#4338ca">SPIN CITY</text>',-90,1180,36,48,12)+drift(E(0,0,13,7,'#facc15')+D('M12 0h16','none','stroke="#facc15" stroke-width="3"')+D('M-20-9h40','none','stroke="#fff" stroke-width="2" class="win"'),1150,-60,72,21,4);
+  // Surroundings in front of the map. The front-left side is left clear for your beach.
+  const spot=side=>{const x=side?between(640,1070):between(20,450),y=between(front(x)+16,Math.max(front(x)+18,640));return[x,Math.min(642,y)]};
+  [0,1].forEach(side=>{
+    if(!side&&S.beach)return;
+    const x0=side?1090:0,ground=D('M'+x0+' '+front(x0)+'L545 631V645H'+x0+'Z',T.land);
+    h+=ground;
+    if(n===1||n===6){const c=n===1?'#1577a8':'#38a3c9';h+=D('M'+x0+' 520Q'+(side?900:190)+' 560 '+(side?720:370)+' 645H'+x0+'Z',c)+D('M'+(side?'960 600h50M880 628h60':'80 600h50M150 628h60'),'none','stroke="#e0f2fe" stroke-width="3" class="win"')}
+    const list=[];for(let i=0;i<(stage>=3?26:34);i++)list.push(spot(side));
+    list.sort((a,b)=>a[1]-b[1]).forEach(([x,y])=>{
+      const r=rnd();
+      if(n===1)h+=r<.6?palm(x,y,.9):E(x,y,9,5,of(['#ef4444','#a855f7','#fff']))+D('M'+x+' '+y+'v-6','none','stroke="#fff"');
+      else if(n===2)h+=E(x,y,between(20,40),between(8,14),'#ffffffd0');
+      else if(n===4)h+=r<.75?E(x,y,between(8,22),between(4,9),'#2b2f40','stroke="#8b90a8" stroke-width="2"'):E(x,y-4,14,10,'#7dd3fc88','stroke="#fff"');
+      else if(n===5)h+=r<.55?D('M'+(x-7)+' '+y+'L'+x+' '+(y-between(14,30))+'L'+(x+7)+' '+y+'Z',of(['#67e8f9','#c4b5fd','#f0abfc']),'stroke="#fff"'):pine(x,y,.8);
+      else if(n===6)h+=r<.75?tree(x,y,between(.8,1.6),of(['#16a34a','#15803d','#22c55e'])):palm(x,y,1);
+      else if(stage>=2&&r<.45)h+=tower(x,y,between(18,28),between(14,30),of(T.b));
+      else if(r<.7)h+=house(x,y,of(T.b));
+      else h+=tree(x,y,1,n===3?of(['#ff5fd2','#22e3ff']):'#22c55e');
+    });
+  });
+  $('mapwrap').style.background=T.night[0];
+  return sceneSvg=h;
+}
 // The beach runs along the front-left coast of the map in every district.
 const BEACH=750;
 function beachArt(F){
@@ -574,7 +664,7 @@ function renderCity(){
   drawCars(N);
   let g=tile(-.2,-.2,F+.4,F+.4,'#10122e','stroke="'+d.edge+'55" stroke-width="3"')+tile(0,0,E,E,n===1?'#0e7490':'#171a45','stroke="'+d.edge+'" stroke-width="3"');
   for(let k=0;k<=Math.ceil(N/2);k++){const r=Math.min(k*2.4,E-.4);g+=tile(r,0,.4,E,'#30334f')+tile(0,r,E,.4,'#30334f')}
-  [[90,80],[980,80],[70,560],[1010,560],[300,40],[780,40]].forEach(([x,y])=>g+=text(x,y,d.deco,34));
+  g=scenery(n,lv.l)+g;
   if(S.beach)g+=beachArt(F);
   $('beachBtn').textContent=S.beach?'View your beach':S.coins<BEACH?'Unlock the beach 🪙 '+BEACH+' · need '+(BEACH-S.coins)+' more':'Unlock the beach 🪙 '+BEACH;
   $('beachBtn').disabled=!S.beach&&S.coins<BEACH;
@@ -1896,6 +1986,7 @@ svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
 
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['A world around your city','Every district now has its own scenery, and the skyline grows from a village into a modern city as you level up.'],
 ['Zoom your city','Pinch the map or use + and −. Tap Whole city to see everything, or Full screen for a bigger view.'],
 ['Mega Landmarks and World Wonders','Nine huge new buildings, from a Grand Hotel Tower to the World Expo Centre. The old mega mall and airport are now Shopping Plaza and Regional Airport.'],
 ['Theme parks and public transport','Build a Theme Park or Water Park, and add buses, trains and a monorail that boost your whole city.'],
