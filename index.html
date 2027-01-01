@@ -194,7 +194,7 @@ if(location.hostname.endsWith('github.io')){
 <canvas id="dial" width="720" height="720" aria-label="Timing dial"></canvas>
 <div id="msg" aria-live="polite"></div>
 <button class="go" id="stop">STOP</button>
-<p class="hint">Stop the light inside the glowing zone. Closer to the centre pays more.<br>Perfect 25 · Great 15 · Good 8 · Miss 0 coins</p>
+<p class="hint">Stop the light inside the glowing zone. Closer to the centre pays more.<br>Perfect 25 · Great 15 · Good 8 · Miss 0 coins, plus a bonus that grows with your city</p>
 </section>
 
 <section class="tab" id="city">
@@ -219,7 +219,7 @@ if(location.hostname.endsWith('github.io')){
 
 <section class="tab" id="daily">
 <h2>Daily login bonus</h2>
-<div class="card"><div><b>🪙 100 coins every day</b><p id="bonusNote"></p></div><button class="go" id="bonus"></button></div>
+<div class="card"><div><b id="bonusTitle">🪙 Daily bonus</b><p id="bonusNote"></p></div><button class="go" id="bonus"></button></div>
 <h2>Today’s missions</h2><div id="missions"></div>
 <p class="hint">Missions and the bonus refresh at midnight.</p>
 </section>
@@ -334,13 +334,14 @@ function render(){
 
   const got=S.bonusDay===S.day;
   $('bonus').textContent=got?'Claimed':'Claim';$('bonus').disabled=got;
+  $('bonusTitle').textContent='🪙 '+fmt(scaled(100,30))+' coins every day';
   $('bonusNote').textContent=got?'Come back tomorrow for the next one.':'Ready to claim now.';
   $('missions').replaceChildren(...MISSIONS.map(m=>{
     const n=Math.min(S.m[m.id]||0,m.goal),done=S.claimed[m.id];
-    return card(m.name,n+' / '+m.goal+' · 🪙 '+m.pay+'<span class="bar" style="display:block"><i style="width:'+n/m.goal*100+'%"></i></span>',
+    return card(m.name,n+' / '+m.goal+' · 🪙 '+fmt(missionPay(m.pay))+'<span class="bar" style="display:block"><i style="width:'+n/m.goal*100+'%"></i></span>',
       done?'Claimed':'Claim',done||n<m.goal,()=>{
         newDay();if(S.claimed[m.id]||(S.m[m.id]||0)<m.goal)return render();
-        S.claimed[m.id]=true;act({t:'mission',id:m.id});reward(m.pay,$('missions'));
+        S.claimed[m.id]=true;act({t:'mission',id:m.id});reward(missionPay(m.pay),$('missions'));
       });
   }));
   $('shopList').replaceChildren(...THEMES.filter(x=>x.price).map(x=>{
@@ -361,6 +362,10 @@ function render(){
 const STAR_MS=180000;
 const starOn=()=>Date.now()<S.starUntil;
 const starMult=()=>starOn()?2:1;
+// Rewards keep their old amount and add a slice of city income, so they still matter in a big city.
+const scaled=(base,mins)=>base+Math.round(economy().rate*mins);
+const spinPay=p=>p&&scaled(p,p*.002);
+const missionPay=p=>scaled(p,p*.1);
 function starRoll(){
   const now=Date.now();if(S.starDay===today()||now-S.starRoll<55000)return false;
   S.starRoll=now;if(Math.random()>=1/30)return false;
@@ -504,6 +509,7 @@ const goals=()=>({
     ['max5','Max out 5 buildings',count(b=>b.l===3),5,400,200],
     ['lv5','Reach city level 5',cityLevel().l,5,300,150],
     ['p25','Land 25 Perfect stops',S.perfect,25,300,150]]});
+const goalPay=g=>g[0][0]==='d'?scaled(g[4],g[4]*.05):g[4];
 const pop=()=>all().reduce((t,b)=>t+(HOMES[b.t]||0)*b.l,0);
 const awards=()=>{const has1=t=>DISTRICTS.some((d,i)=>golfList(i).some(g=>g.t===t)),rate=economy().rate;return[
   ['🧱','First foundation',all().length>0,100,'found'],
@@ -538,7 +544,7 @@ function claimAward(id){
 function claim(g){
   const [id,,n,goal,coins,xp]=g,daily=id[0]==='d',list=daily?S.cd.got:S.done;
   if(n<goal||list.includes(id))return;
-  accrue();list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(coins,$('vList'));
+  accrue();list.push(id);act({t:'goal',id});S.cityXp+=xp;gain(xp);float('+'+xp+' XP');reward(goalPay(g),$('vList'));
 }
 // Scenery around the map. Each district has its own world, and the skyline grows from village to modern city.
 let sceneKey='',sceneSvg='';
@@ -711,7 +717,7 @@ function renderCity(){
     $('vList').replaceChildren(...Object.entries(goals()).flatMap(([title,list])=>{
       const h=document.createElement('h2');h.textContent=title;
       return [h,...list.map(g=>{const got=(g[0][0]==='d'?S.cd.got:S.done).includes(g[0]);
-        return card(g[1],Math.min(g[2],g[3])+' / '+g[3]+' · 🪙 '+g[4]+' + '+g[5]+' XP',got?'Claimed':'Claim',got||g[2]<g[3],()=>claim(g))})];
+        return card(g[1],Math.min(g[2],g[3])+' / '+g[3]+' · 🪙 '+fmt(goalPay(g))+' + '+g[5]+' XP',got?'Claimed':'Claim',got||g[2]<g[3],()=>claim(g))})];
     }));
   }else if(view==='Economy'){
     debugPanel();
@@ -962,15 +968,15 @@ trainstation:{name:'Train Station',cat:'Transport',w:3,h:2,cost:18000,lv:6,price
 monorail:{name:'Monorail Hub',cat:'Transport',w:2,h:2,cost:100000,lv:10,price:1200,big:1,max:1,col:'#c084fc'}});
 // Mega Landmarks and World Wonders. city = city-wide income bonus, draw = visitors, cap = raises the tourism limit, gift = paid once on completion.
 Object.assign(GOLF,{
-grandhotel:{name:'Grand Hotel Tower',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:3000000,lv:20,price:5000,big:1,max:1,col:'#f472b6',city:.04,draw:200,cap:.04,tall:190,icon:'🏨'},
-megaairport:{name:'International Airport',tier:'mega',cat:'Mega Landmarks',w:7,h:5,cost:5000000,lv:22,price:8000,big:1,max:1,col:'#38bdf8',city:.05,draw:400,cap:.08,tall:175,icon:'✈️'},
-supermall:{name:'Mega Shopping Mall',tier:'mega',cat:'Mega Landmarks',w:5,h:4,cost:6000000,lv:24,price:9000,big:1,max:1,col:'#fb923c',city:.05,draw:250,cap:.05,tall:130,icon:'🛍️'},
-megastadium:{name:'Mega Stadium',tier:'mega',cat:'Mega Landmarks',w:5,h:5,cost:8000000,lv:26,price:11000,big:1,max:1,col:'#4ade80',city:.06,draw:300,cap:.05,tall:130,icon:'⚽'},
-finance:{name:'Financial Centre',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:12000000,lv:30,price:15000,big:1,max:1,col:'#22d3ee',city:.1,draw:100,cap:.02,tall:200,icon:'💼'},
-megaresort:{name:'Mega Resort',tier:'mega',cat:'Mega Landmarks',w:6,h:6,cost:15000000,lv:35,price:18000,big:1,max:1,col:'#2dd4bf',city:.07,draw:400,cap:.1,tall:150,icon:'🏝️'},
-skyline:{name:'Skyline Tower',tier:'wonder',cat:'World Wonders',w:5,h:5,cost:50000000,lv:40,price:50000,big:1,max:1,col:'#c084fc',city:.2,draw:600,cap:.15,gift:5000000,tall:230,icon:'🗼'},
-cruiseport:{name:'International Cruise Port',tier:'wonder',cat:'World Wonders',w:7,h:5,cost:75000000,lv:45,price:68000,big:1,max:1,col:'#60a5fa',city:.25,draw:900,cap:.2,gift:8000000,tall:150,icon:'🚢'},
-expo:{name:'World Expo Centre',tier:'wonder',cat:'World Wonders',w:7,h:6,cost:100000000,lv:50,price:85000,big:1,max:1,col:'#ffd23f',city:.3,draw:1200,cap:.25,gift:10000000,tall:190,icon:'🎡'}});
+grandhotel:{name:'Grand Hotel Tower',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:3000000,lv:20,price:1500,big:1,max:1,col:'#f472b6',city:.04,draw:200,cap:.04,tall:190,icon:'🏨'},
+megaairport:{name:'International Airport',tier:'mega',cat:'Mega Landmarks',w:7,h:5,cost:5000000,lv:22,price:2400,big:1,max:1,col:'#38bdf8',city:.05,draw:400,cap:.08,tall:175,icon:'✈️'},
+supermall:{name:'Mega Shopping Mall',tier:'mega',cat:'Mega Landmarks',w:5,h:4,cost:6000000,lv:24,price:2700,big:1,max:1,col:'#fb923c',city:.05,draw:250,cap:.05,tall:130,icon:'🛍️'},
+megastadium:{name:'Mega Stadium',tier:'mega',cat:'Mega Landmarks',w:5,h:5,cost:8000000,lv:26,price:3300,big:1,max:1,col:'#4ade80',city:.06,draw:300,cap:.05,tall:130,icon:'⚽'},
+finance:{name:'Financial Centre',tier:'mega',cat:'Mega Landmarks',w:4,h:4,cost:12000000,lv:30,price:4500,big:1,max:1,col:'#22d3ee',city:.1,draw:100,cap:.02,tall:200,icon:'💼'},
+megaresort:{name:'Mega Resort',tier:'mega',cat:'Mega Landmarks',w:6,h:6,cost:15000000,lv:35,price:5400,big:1,max:1,col:'#2dd4bf',city:.07,draw:400,cap:.1,tall:150,icon:'🏝️'},
+skyline:{name:'Skyline Tower',tier:'wonder',cat:'World Wonders',w:5,h:5,cost:50000000,lv:40,price:10000,big:1,max:1,col:'#c084fc',city:.2,draw:600,cap:.15,gift:5000000,tall:230,icon:'🗼'},
+cruiseport:{name:'International Cruise Port',tier:'wonder',cat:'World Wonders',w:7,h:5,cost:75000000,lv:45,price:14000,big:1,max:1,col:'#60a5fa',city:.25,draw:900,cap:.2,gift:8000000,tall:150,icon:'🚢'},
+expo:{name:'World Expo Centre',tier:'wonder',cat:'World Wonders',w:7,h:6,cost:100000000,lv:50,price:17000,big:1,max:1,col:'#ffd23f',city:.3,draw:1200,cap:.25,gift:10000000,tall:190,icon:'🎡'}});
 const grow=l=>1+.2*(l-1);
 const landBonus=golf=>golf.reduce((t,g)=>t+(GOLF[g.t].city||0)*grow(g.l),0);
 // Public transport boosts the whole city: [level 1 boost, extra per level]
@@ -1456,7 +1462,7 @@ function stop(){
   newDay();frozen=true;$('stop').disabled=true;
   // Score the position that is on screen, so what you see is what you get.
   const off=Math.abs(Math.atan2(Math.sin(angle-zone),Math.cos(angle-zone))),r=off/half;
-  const [name,pay,xp]=r<=.25?['Perfect!',25,30]:r<=.6?['Great!',15,20]:r<=1?['Good',8,12]:['Missed',0,3];
+  const [name,base,xp]=r<=.25?['Perfect!',25,30]:r<=.6?['Great!',15,20]:r<=1?['Good',8,12]:['Missed',0,3],pay=spinPay(base);
   act({t:'spin',off:Math.atan2(Math.sin(angle-zone),Math.cos(angle-zone))});S.rounds++;S.xp+=xp;S.m.plays++;
   if(pay){S.streak++;S.best=Math.max(S.best,S.streak)}else S.streak=0;
   S.m.streak=Math.max(S.m.streak,S.streak);
@@ -1465,7 +1471,7 @@ function stop(){
   while(S.xp>=need()){S.xp-=need();S.level++;ups++}
   THEMES.forEach(t=>{if(t.need&&S.level>=t.need&&!has(t))S.owned.push(t.id)});
   const side=Math.sin(angle-zone)<0?'early':'late';
-  $('msg').innerHTML=name+(pay?' +'+pay*starMult()+(starOn()?' (2×)':''):'')+'<small>'+(r<=.25?'Dead centre':'A little '+side)+' · +'+xp+' XP</small>';
+  $('msg').innerHTML=name+(pay?' +'+fmt(pay*starMult())+(starOn()?' (2×)':''):'')+'<small>'+(r<=.25?'Dead centre':'A little '+side)+' · +'+xp+' XP</small>';
   save();render();
   if(pay)reward(pay*starMult(),$('dial'));else tone([180,130],'sawtooth');
   if(ups){
@@ -1482,7 +1488,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');$(b.dataset.tab).classList.add('on');render();scrollTo(0,0);tone([440]);
 });
-$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;act({t:'bonus'});reward(100,$('bonus'))};
+$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;act({t:'bonus'});reward(scaled(100,30),$('bonus'))};
 $('mute').onclick=()=>{S.muted=!S.muted;save();render();tone([660])};
 $('reset').onclick=()=>$('modal').classList.add('on');
 $('no').onclick=()=>$('modal').classList.remove('on');
@@ -2008,6 +2014,7 @@ svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
 
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['Fairer rewards','Spins, missions and the daily bonus now grow with your city. Mega Landmarks and World Wonders now earn less, so they are a longer goal.'],
 ['Report a username','Tap Report on the leaderboard if a name is rude or uses someone’s real name.'],
 ['A world around your city','Every district now has its own scenery, and the skyline grows from a village into a modern city as you level up.'],
 ['Zoom your city','Pinch the map or use + and −. Tap Whole city to see everything, or Full screen for a bigger view.'],

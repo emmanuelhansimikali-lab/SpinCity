@@ -54,6 +54,7 @@ function packBox(p){
   const box=el('div',undefined,'box'),field=(name,value,type)=>{const l=el('label',name),i=el('input');i.type=type;i.value=value;l.appendChild(i);box.appendChild(l);return i};
   const n=field('Name',p.name,'text'),c=field('Coins',p.coins,'number'),pr=field('Price in AUD',(p.price_cents/100).toFixed(2),'number');
   const l=el('label','On sale','tick'),on=el('input');on.type='checkbox';on.checked=p.active;l.prepend(on);const save=el('button','Save '+p.name);box.append(l,save);
+  const hrs={handful:'30 minutes',bag:'2 hours',chest:'6 hours',vault:'16 hours'}[p.id];if(hrs)box.append(el('small','A player gets this many coins, or '+hrs+' of their city income if that is more.'));
   save.onclick=async()=>{try{await rpc('admin_set_pack',{p_id:p.id,p_name:n.value.trim()||p.name,p_coins:Math.round(+c.value),p_price_cents:Math.round(+pr.value*100),p_active:on.checked});save.textContent='Saved'}catch(e){save.textContent='Could not save'}};
   return box;
 }
