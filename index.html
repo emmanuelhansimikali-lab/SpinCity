@@ -149,7 +149,9 @@ body.tut main{padding-bottom:360px}body.tut canvas{max-width:min(370px,36dvh)}bo
 #lb .seg{display:flex;gap:8px;margin:8px 0}#lb .seg button{flex:1;font-size:13px;padding:10px 4px}#lb .seg button.on{background:#2b2f86;border-color:var(--c);box-shadow:0 0 12px #22e3ff66}
 #lb ol,#lbMe{list-style:none;padding:0;margin:8px 0}
 #lb li{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:7px}
-#lb li span:first-child{width:42px;font-weight:900}#lb li span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#lb li span:last-child{font-weight:800;color:#ffd23f}
+#lb li span:first-child{width:42px;font-weight:900}#lb li span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#lb li span:nth-child(3){font-weight:800;color:#ffd23f}
+#lb li .rp{flex:none;width:auto;min-height:32px;margin:0;padding:5px 9px;font-size:11px;opacity:.8}
+#lbReport{position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:16px;background:#05061ceb}#lbReport>div{width:100%;max-width:360px;padding:18px;border-radius:18px;background:var(--panel);border:1px solid var(--c)}#lbReport button{width:100%;margin-top:8px}
 #lb li.me{border-color:var(--c);box-shadow:0 0 14px #22e3ff77}
 #lb li.top{border-color:#ffd23f;background:linear-gradient(90deg,#ffd23f33,var(--panel));box-shadow:0 0 14px #ffd23f55}#lb li.t1{border-width:2px;box-shadow:0 0 22px #ffd23f99}#lb li.top span:first-child{color:#ffd23f}
 #lb input{display:block;width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#05061c;color:#fff;user-select:text;-webkit-user-select:text;box-sizing:border-box}#unSave{width:100%;margin-top:8px}
@@ -1830,8 +1832,28 @@ function lbShell(){
   $('lbX').onclick=lbClose;
 }
 function seg(id,items,now,pick){$(id).replaceChildren(...items.map(([v,label,off])=>{const b=mk(label,v===now?'on':'',!!off,()=>pick(v));return b}))}
+// Names this player has reported stay hidden on this device.
+const hidden=()=>{try{return JSON.parse(localStorage.getItem('spinCity.hidden'))||[]}catch(e){return[]}};
+function reportForm(name){
+  const box=document.createElement('div');box.id='lbReport';
+  box.innerHTML='<div><h2>Report a username</h2><p id="rpName"></p><div id="rpList"></div><p id="rpMsg" role="status"></p><button id="rpX">Cancel</button></div>';
+  board.appendChild(box);$('rpName').textContent='Why are you reporting “'+name+'”?';$('rpX').onclick=()=>box.remove();
+  [['rude','Rude or offensive'],['real_name','Uses someone’s real name'],['impersonation','Pretending to be someone'],['other','Something else']].forEach(([id,label])=>{
+    const b=mk(label,'',false,async()=>{
+      $('rpMsg').textContent='Sending…';
+      try{
+        await rest('rpc/report_player',{p_username:name,p_reason:id});
+        try{localStorage.setItem('spinCity.hidden',JSON.stringify([...new Set([...hidden(),name])]))}catch(e){}
+        $('rpList').replaceChildren();$('rpName').textContent='';$('rpMsg').textContent='Thanks. We will check it, and this name is now hidden for you.';$('rpX').textContent='Close';lbLoad();
+      }catch(e){$('rpMsg').textContent={too_many:'You have sent too many reports today. Try again tomorrow.',not_found:'That name has already changed.'}[e.message]||'Could not send. Try again.'}
+    });$('rpList').appendChild(b);
+  });
+}
 const lbRow=(r,me)=>{const li=document.createElement('li');li.className=(r.rank<=3?'top t'+r.rank:'')+(me?' me':'');
-  [['#'+r.rank],[r.username+(me?' (you)':'')],[fmt(Number(r.coins))]].forEach(([t])=>{const s=document.createElement('span');s.textContent=t;li.appendChild(s)});return li};
+  const off=!me&&hidden().includes(r.username);
+  [['#'+r.rank],[off?'Hidden player':r.username+(me?' (you)':'')],[fmt(Number(r.coins))]].forEach(([t])=>{const s=document.createElement('span');s.textContent=t;li.appendChild(s)});
+  if(!me&&!off){const b=mk('Report','rp',false,()=>reportForm(r.username));b.setAttribute('aria-label','Report '+r.username);li.appendChild(b)}
+  return li};
 function nameForm(note){
   $('lbName').innerHTML='<p class="hint">'+note+'</p><input id="un" maxlength="16" placeholder="Username (3 to 16 letters or numbers)" autocomplete="off"><button id="unSave" class="go">Save username</button><p id="unMsg" role="status"></p>';
   $('un').onkeydown=e=>e.stopPropagation();
@@ -1839,7 +1861,7 @@ function nameForm(note){
     const v=$('un').value.trim();
     if(!/^[A-Za-z0-9_]{3,16}$/.test(v))return $('unMsg').textContent='Use 3 to 16 letters, numbers or _.';
     try{await rest('rpc/set_username',{p_name:v});$('lbName').innerHTML='';lbLoad()}
-    catch(e){$('unMsg').textContent={username_taken:'That username is taken.',changed_recently:'You can change your username once a week.'}[e.message]||'Could not save. Try again.'}
+    catch(e){$('unMsg').textContent={username_taken:'That username is taken.',name_not_allowed:'That name isn’t allowed. Please choose another.',changed_recently:'You can change your username once a week.'}[e.message]||'Could not save. Try again.'}
   };
 }
 async function lbLoad(){
@@ -1986,6 +2008,7 @@ svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
 
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['Report a username','Tap Report on the leaderboard if a name is rude or uses someone’s real name.'],
 ['A world around your city','Every district now has its own scenery, and the skyline grows from a village into a modern city as you level up.'],
 ['Zoom your city','Pinch the map or use + and −. Tap Whole city to see everything, or Full screen for a bigger view.'],
 ['Mega Landmarks and World Wonders','Nine huge new buildings, from a Grand Hotel Tower to the World Expo Centre. The old mega mall and airport are now Shopping Plaza and Regional Airport.'],
