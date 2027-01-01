@@ -167,6 +167,7 @@ body.star2 #stop::after{content:' ×2';color:#ffd23f}
 #news{position:fixed;inset:0;display:none;overflow:auto;background:#05061cf7;z-index:18;padding:max(16px,env(safe-area-inset-top)) 14px 40px}
 #news.on{display:block}#news>div{max-width:440px;margin:auto}#news header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 #news article{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px}#news h3{margin:0 0 4px;color:#ffd23f;font-size:16px}#news p{margin:0;font-size:14px}
+#track{display:flex;gap:4px;margin-top:8px}#track i{width:26px;height:26px;border-radius:8px;border:1px solid #4a52a8;display:grid;place-items:center;font:700 12px system-ui;font-style:normal;opacity:.6}#track i.done{background:#2b3088;opacity:1}#track i.now{border-color:#ffd23f;color:#ffd23f;opacity:1}
 </style>
 <script>
 // The game has moved. Visitors to the old address are sent to the new one.
@@ -219,7 +220,7 @@ if(location.hostname.endsWith('github.io')){
 
 <section class="tab" id="daily">
 <h2>Daily login bonus</h2>
-<div class="card"><div><b id="bonusTitle">🪙 Daily bonus</b><p id="bonusNote"></p></div><button class="go" id="bonus"></button></div>
+<div class="card"><div><b id="bonusTitle">🪙 Daily bonus</b><p id="bonusNote"></p><div id="track"></div></div><button class="go" id="bonus"></button></div>
 <h2>Today’s missions</h2><div id="missions"></div>
 <p class="hint">Missions and the bonus refresh at midnight.</p>
 </section>
@@ -271,7 +272,7 @@ const MISSIONS=[
 {id:'streak',name:'Hit the zone 5 times in a row',goal:5,pay:80}];
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-const fresh=()=>({starDay:'',starUntil:0,starId:'',starRoll:0,beach:false,coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
+const fresh=()=>({starDay:'',starUntil:0,starId:'',starRoll:0,beach:false,coins:0,level:1,xp:0,rounds:0,perfect:0,streak:0,best:0,owned:['midnight'],theme:'midnight',muted:false,day:'',bonusDay:'',days:0,m:{},claimed:{},city:{},cityXp:0,district:0,cd:{},done:[],bank:0,last:0,golf:{},cups:[0,0,0],cupDay:'',cupBest:0,earned:0,tut:{},grid:2,seen:5,vol:.7,music:true});
 function load(){
   const s=fresh();
   try{
@@ -334,8 +335,11 @@ function render(){
 
   const got=S.bonusDay===S.day;
   $('bonus').textContent=got?'Claimed':'Claim';$('bonus').disabled=got;
-  $('bonusTitle').textContent='🪙 '+fmt(scaled(100,30))+' coins every day';
-  $('bonusNote').textContent=got?'Come back tomorrow for the next one.':'Ready to claim now.';
+  // after claiming, keep today's box showing until tomorrow
+  const day=(S.days+(got?6:0))%7,done=got&&S.days?day+1:day;
+  $('bonusTitle').textContent='🪙 Day '+(day+1)+' of 7: '+fmt(trackPay(day))+' coins';
+  $('track').innerHTML=TRACK.map((t,i)=>'<i class="'+(i<done?'done':i===day?'now':'')+'">'+(i<done?'✓':i===6?'🎁':i+1)+'</i>').join('');
+  $('bonusNote').textContent=got?'Come back tomorrow for the next one.':'Ready to claim. Day 7 is the big one, and missing a day does not reset you.';
   $('missions').replaceChildren(...MISSIONS.map(m=>{
     const n=Math.min(S.m[m.id]||0,m.goal),done=S.claimed[m.id];
     return card(m.name,n+' / '+m.goal+' · 🪙 '+fmt(missionPay(m.pay))+'<span class="bar" style="display:block"><i style="width:'+n/m.goal*100+'%"></i></span>',
@@ -366,6 +370,9 @@ const starMult=()=>starOn()?2:1;
 const scaled=(base,mins)=>base+Math.round(economy().rate*mins);
 const spinPay=p=>p&&scaled(p,p*.002);
 const missionPay=p=>scaled(p,p*.1);
+// Seven-visit reward track: [coins, minutes of city income]. Missed days never reset it.
+const TRACK=[[100,30],[150,40],[200,50],[250,60],[300,75],[400,90],[1000,180]];
+const trackPay=i=>scaled(TRACK[i][0],TRACK[i][1]);
 function starRoll(){
   const now=Date.now();if(S.starDay===today()||now-S.starRoll<55000)return false;
   S.starRoll=now;if(Math.random()>=1/30)return false;
@@ -1488,7 +1495,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');$(b.dataset.tab).classList.add('on');render();scrollTo(0,0);tone([440]);
 });
-$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;act({t:'bonus'});reward(scaled(100,30),$('bonus'))};
+$('bonus').onclick=()=>{newDay();if(S.bonusDay===S.day)return;S.bonusDay=S.day;const pay=trackPay(S.days%7);S.days++;act({t:'bonus'});reward(pay,$('bonus'))};
 $('mute').onclick=()=>{S.muted=!S.muted;save();render();tone([660])};
 $('reset').onclick=()=>$('modal').classList.add('on');
 $('no').onclick=()=>$('modal').classList.remove('on');
@@ -2014,6 +2021,7 @@ svg.style.width=1090*zoom+'px';svg.style.height=645*zoom+'px';
 
 // ===== What's new. Add new updates at the TOP of this list. =====
 const NEWS=[
+['7-day rewards','Your daily bonus now grows each visit, with a big one on day 7. Missing a day does not reset it.'],
 ['Fairer rewards','Spins, missions and the daily bonus now grow with your city. Mega Landmarks and World Wonders now earn less, so they are a longer goal.'],
 ['Report a username','Tap Report on the leaderboard if a name is rude or uses someone’s real name.'],
 ['A world around your city','Every district now has its own scenery, and the skyline grows from a village into a modern city as you level up.'],
